@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from .distributions import boxplot, histogram
+from .distributions import FINITE_DOUBLE, boxplot, histogram, histogram_input
 from .expressions import Compiler, ExpressionError
 from .models import DatasetGrant, FilterSpec, Kind, QuerySpec, RowQuery
 
@@ -48,10 +48,10 @@ def filter_value(kind: Kind, spec: FilterSpec):
     return value
 
 
-def calculated_fields(calculations, columns, quote, row_id=None):
-    physical = dict(columns)
+def calculated_fields(calculations, columns, quote, row_id=None, dialect="impala"):
+    available = dict(columns)
     reserved = {name.casefold() for name in (*columns, row_id or "")}
-    compiler = Compiler(physical, quote)
+    compiler = Compiler(available, quote, dialect)
     for item in calculations:
         folded = item.name.casefold()
         if folded in reserved:
@@ -60,6 +60,7 @@ def calculated_fields(calculations, columns, quote, row_id=None):
         if item.kind is not None and item.kind != output.kind:
             raise ExpressionError("Calculated column type changed")
         reserved.add(folded)
+        available[item.name] = output.kind
         yield item, output
 
 
@@ -76,23 +77,30 @@ class QuerySource:
             names = list(self.columns)
             if grant.row_id and grant.row_id not in self.columns:
                 names.append(grant.row_id)
-            fields = [quote(name) for name in names]
+            previous = self.table
+            stages = []
             try:
-                calculated = list(calculated_fields(query.calculations, self.columns, quote, grant.row_id))
+                calculated = list(calculated_fields(query.calculations, self.columns, quote, grant.row_id, grant.engine))
             except ExpressionError as error:
                 raise InvalidQuery(str(error)) from None
-            for item, output in calculated:
+            for index, (item, output) in enumerate(calculated):
+                current = quote(f"__was_calculation_{index}")
+                fields = [*(quote(name) for name in names), f"{output.sql} AS {quote(item.name)}"]
+                stages.append(f"{current} AS (SELECT {', '.join(fields)} FROM {previous})")
+                previous = current
+                names.append(item.name)
                 self.columns[item.name] = output.kind
-                fields.append(f"{output.sql} AS {quote(item.name)}")
                 self.source_parameters.extend(output.parameters)
-            self.cte = f"{quote('__was_calculated_source')} AS (SELECT {', '.join(fields)} FROM {self.table})"
-            self.table = quote("__was_calculated_source")
+            self.cte = ", ".join(stages)
+            self.table = previous
         if enforce_required_filter and grant.required_filter and not any(
             f.column == grant.required_filter and f.operator != "is_null" for f in query.filters
         ):
             raise InvalidQuery("A filter on the registered partition column is required")
         for spec in query.filters:
             self.filter(spec)
+        if query.empty_scope:
+            self.predicates.append("1 = 0")
 
         if query.selection is not None:
             if not grant.row_id or query.selection.revision != grant.data_revision:
@@ -160,12 +168,12 @@ def build_plan(query: QuerySpec, grant: DatasetGrant, *, quote=identifier,
     window = None
     if query.expression:
         try:
-            compiled, window = Compiler(source.columns, quote).compile(query.expression, grouped=True)
+            compiled, window = Compiler(source.columns, quote, grant.engine).compile(query.expression, grouped=True)
         except ExpressionError as error:
             raise InvalidQuery(str(error)) from None
         measure, measure_parameters = compiled.sql, compiled.parameters
         if window and (not query.group_by or query.split_by or query.shape_by or query.size_by or query.comparison_measure):
-            raise InvalidQuery("Moving average requires a single group axis")
+            raise InvalidQuery("Window functions require a single group axis")
     elif query.aggregation == "count_rows":
         measure = "COUNT(*)"
     else:
@@ -199,10 +207,17 @@ def build_plan(query: QuerySpec, grant: DatasetGrant, *, quote=identifier,
     sql = f"SELECT {', '.join(fields)} FROM {source.table}{source.where()}"
     if window:
         sql += f" GROUP BY {group}"
+        name, periods = window
+        ordering = "ORDER BY group_key NULLS LAST"
+        if name == "lag":
+            window_sql = f"LAG(measure_value, {periods}) OVER ({ordering})"
+        else:
+            operator = "AVG" if name == "moving_avg" else "SUM"
+            start = "UNBOUNDED" if name == "running_sum" else str(periods - 1)
+            window_sql = f"{operator}(measure_value) OVER ({ordering} ROWS BETWEEN {start} PRECEDING AND CURRENT ROW)"
         sql = (f"{source.with_clause()} grouped_values AS ({sql}) "
-               "SELECT group_key, AVG(measure_value) OVER (ORDER BY group_key NULLS LAST "
-               f"ROWS BETWEEN {window - 1} PRECEDING AND CURRENT ROW) AS measure_value, row_count "
-               f"FROM grouped_values ORDER BY group_key NULLS LAST LIMIT {query.limit + 1}")
+               f"SELECT group_key, {window_sql} AS measure_value, row_count "
+               f"FROM grouped_values {ordering} LIMIT {query.limit + 1}")
         return QueryPlan(sql, (*source.source_parameters, *measure_parameters, *source.parameters), query.limit)
     if query.pivot_totals:
         split = dimensions[1]
@@ -248,7 +263,24 @@ def build_rows(request: RowQuery, grant: DatasetGrant, *, quote=identifier) -> Q
         raise InvalidQuery("The dataset changed. Refresh before marking.")
     query = request.query
     source = QuerySource(query, grant, quote)
+    if request.histogram_bin is not None:
+        if query.distribution != "histogram" or request.group_selected or request.histogram_bin >= query.bins:
+            raise InvalidQuery("Choose an available histogram bin")
+        if source.columns.get(query.measure) not in {"integer", "number"}:
+            raise InvalidQuery("Distribution charts require a numeric measure")
+        row_id = quote(grant.row_id)
+        fields = ", ".join([row_id, *(source.column(name) for name in source.columns)])
+        sql = (f"{histogram_input(source, query, row_key=row_id)} SELECT {fields} FROM {source.table} "
+               f"WHERE {row_id} IN (SELECT source_id FROM assigned WHERE bin_index = ?) "
+               f"ORDER BY {row_id} LIMIT {request.limit + 1} OFFSET {request.offset}")
+        return QueryPlan(sql, (*source.source_parameters, *source.parameters, request.histogram_bin), request.limit)
     if request.group_selected:
+        if query.distribution == "histogram":
+            raise InvalidQuery("Choose a histogram bin")
+        if query.distribution == "boxplot":
+            if source.columns.get(query.measure) not in {"integer", "number"}:
+                raise InvalidQuery("Distribution charts require a numeric measure")
+            source.predicates.append(f"ABS(CAST({source.column(query.measure)} AS DOUBLE)) <= {FINITE_DOUBLE}")
         for name, value in ((query.group_by, request.group), (query.split_by, request.split),
                             (query.shape_by, request.shape)):
             if name:

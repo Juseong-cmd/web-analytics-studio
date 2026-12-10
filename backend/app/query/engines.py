@@ -3,6 +3,7 @@ from contextlib import closing, suppress
 from datetime import date
 from decimal import Decimal
 from time import perf_counter
+from threading import Timer
 from typing import Protocol
 
 from .models import DatasetGrant, QueryResult, QuerySpec, ResultRow, RowResult, SourceRow
@@ -55,6 +56,7 @@ def format_rows(records, limit: int, query: QuerySpec | None = None) -> QueryRes
             extra["comparison"] = json_cell(next(iterator))
         if query and query.distribution == "histogram":
             extra["upper"] = next(iterator)
+            extra["bin_index"] = int(next(iterator))
         if query and query.distribution == "boxplot":
             extra["box"] = [float(next(iterator)) for _ in range(5)]
             extra["outliers"] = int(next(iterator))
@@ -74,8 +76,11 @@ def format_source_rows(records, grant, limit, calculations):
 
 
 class DuckDBEngine:
-    def __init__(self, connect):
+    def __init__(self, connect, *, execution_seconds=15):
+        if execution_seconds <= 0:
+            raise ValueError("Execution time must be positive")
         self._connect = connect
+        self._execution_seconds = execution_seconds
 
     def execute(self, query: QuerySpec, grant: DatasetGrant) -> QueryResult:
         plan = build_plan(query, grant, quote=duckdb_identifier)
@@ -87,8 +92,15 @@ class DuckDBEngine:
 
     def _fetch(self, plan, grant):
         with closing(self._connect()) as connection:
-            self._prepare(connection, grant)
-            return connection.execute(plan.sql, plan.parameters).fetchmany(plan.limit + 1)
+            timer = Timer(self._execution_seconds, connection.interrupt)
+            timer.daemon = True
+            timer.start()
+            try:
+                self._prepare(connection, grant)
+                return connection.execute(plan.sql, plan.parameters).fetchmany(plan.limit + 1)
+            finally:
+                timer.cancel()
+                timer.join()
 
     def _prepare(self, connection, grant):
         if grant.parquet_path:

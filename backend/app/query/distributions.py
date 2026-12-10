@@ -1,26 +1,37 @@
 """Bounded SQL summaries of the filtered source rows."""
 
 
-def histogram(source, query):
+FINITE_DOUBLE = "1.7976931348623157e308"
+
+
+def histogram_input(source, query, *, row_key=None):
     measure = source.column(query.measure)
-    digits = " UNION ALL ".join(f"SELECT {digit} AS digit" for digit in range(10))
+    origin = f", {row_key} AS source_id" if row_key else ""
+    provenance = ", source_id" if row_key else ""
     return f"""
         {source.with_clause()} numeric_values AS (
-            SELECT CAST({measure} AS DOUBLE) AS n_value FROM {source.table}{source.where()}
+            SELECT CAST({measure} AS DOUBLE) AS n_value{origin} FROM {source.table}{source.where()}
         ), finite_values AS (
-            SELECT n_value FROM numeric_values WHERE ABS(n_value) <= 1.7976931348623157e308
+            SELECT n_value{provenance} FROM numeric_values WHERE ABS(n_value) <= {FINITE_DOUBLE}
         ), bounds AS (
             SELECT MIN(n_value) AS low_edge, MAX(n_value) AS high_edge FROM finite_values
         ), assigned AS (
             SELECT CASE WHEN high_edge = low_edge THEN 0
                 ELSE LEAST({query.bins - 1}, CAST(FLOOR(
-                    (CASE WHEN high_edge - low_edge <= 1.7976931348623157e308
+                    (CASE WHEN high_edge - low_edge <= {FINITE_DOUBLE}
                       THEN (n_value - low_edge) / NULLIF(high_edge - low_edge, 0)
                       ELSE (n_value / 2.0 - low_edge / 2.0) /
                            NULLIF(high_edge / 2.0 - low_edge / 2.0, 0) END) * {query.bins}) AS INT))
-                END AS bin_index, low_edge, high_edge
+                END AS bin_index{provenance}
             FROM finite_values CROSS JOIN bounds
-        ), counts AS (
+        )
+    """
+
+
+def histogram(source, query):
+    digits = " UNION ALL ".join(f"SELECT {digit} AS digit" for digit in range(10))
+    return f"""
+        {histogram_input(source, query)}, counts AS (
             SELECT bin_index, COUNT(*) AS bin_count FROM assigned GROUP BY bin_index
         ), digits AS ({digits}), bins AS (
             SELECT units.digit + 10 * tens.digit AS bin_index, low_edge, high_edge
@@ -32,7 +43,7 @@ def histogram(source, query):
                    high_edge * (bins.bin_index / {float(query.bins)}) AS group_key,
                COALESCE(bin_count, 0) AS measure_value, COALESCE(bin_count, 0) AS row_count,
                low_edge * (1.0 - (bins.bin_index + 1) / {float(query.bins)}) +
-                   high_edge * ((bins.bin_index + 1) / {float(query.bins)}) AS upper_edge
+                   high_edge * ((bins.bin_index + 1) / {float(query.bins)}) AS upper_edge, bins.bin_index
         FROM bins LEFT JOIN counts ON bins.bin_index = counts.bin_index
         ORDER BY bins.bin_index LIMIT {query.limit + 1}
     """
@@ -55,7 +66,7 @@ def boxplot(source, query):
             SELECT {key} AS group_key, CAST({measure} AS DOUBLE) AS n_value
             FROM {source.table}{source.where()}
         ), finite_values AS (
-            SELECT group_key, n_value FROM numeric_values WHERE ABS(n_value) <= 1.7976931348623157e308
+            SELECT group_key, n_value FROM numeric_values WHERE ABS(n_value) <= {FINITE_DOUBLE}
         ), ranked AS (
             SELECT group_key, n_value,
                 ROW_NUMBER() OVER (PARTITION BY group_key ORDER BY n_value) - 1 AS n_rank,

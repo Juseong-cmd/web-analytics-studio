@@ -37,9 +37,21 @@ def validate_query(datasets, query):
     return grant
 
 
+def validate_relationship(datasets, source_dataset, source_column, target_dataset, target_column):
+    source = datasets.get(source_dataset)
+    target = datasets.get(target_dataset)
+    if source is None or target is None:
+        raise HTTPException(404, "Dataset unavailable")
+    source_kind = next((column.kind for column in source.summary.columns if column.id == source_column), None)
+    target_kind = next((column.kind for column in target.summary.columns if column.id == target_column), None)
+    if source_kind is None or source_kind != target_kind:
+        raise HTTPException(422, "Relationship requires authorized columns of the same type")
+    return source, target_kind
+
+
 def validate_chart(datasets, chart, schemes, properties):
-    if chart.query.selection is not None:
-        raise HTTPException(422, "Marking is session state")
+    if chart.query.selection is not None or chart.query.related_scope is not None or chart.query.empty_scope:
+        raise HTTPException(422, "Session scope cannot be saved in a visualization query")
     grant = validate_query(datasets, chart.query)
     scheme = schemes.get(chart.filter_scheme_id)
     prop = properties.get(chart.property_id)
@@ -48,16 +60,20 @@ def validate_chart(datasets, chart, schemes, properties):
     group = chart.query.group_by
     filters = chart.query.filters + (scheme.filters if scheme else []) + ([property_filter(prop)] if prop else [])
     if chart.drill is not None:
+        kinds = {column.id: column.kind for column in grant.summary.columns}
+        kinds.update({item.name: output.kind for item, output in
+                      calculated_fields(chart.query.calculations, kinds, quote, grant.row_id, grant.engine)})
+        levels = [group, chart.drill.next_column, *chart.drill.additional_levels]
+        if any(level not in kinds for level in levels):
+            raise HTTPException(422, "Unknown drill-down column")
         if chart.drill.active:
-            kinds = {column.id: column.kind for column in grant.summary.columns}
-            kinds.update({item.name: output.kind for item, output in
-                          calculated_fields(chart.query.calculations, kinds, quote, grant.row_id)})
-            try:
-                value = group_value(kinds[group], chart.drill.group)
-            except InvalidQuery as error:
-                raise HTTPException(422, str(error)) from None
-            filters.append(FilterSpec(column=group, operator="is_null" if value is None else "eq", value=value))
-        group = chart.drill.next_column
+            for level, raw in zip(levels, [chart.drill.group, *chart.drill.subsequent_groups]):
+                try:
+                    value = group_value(kinds[level], raw)
+                except InvalidQuery as error:
+                    raise HTTPException(422, str(error)) from None
+                filters.append(FilterSpec(column=level, operator="is_null" if value is None else "eq", value=value))
+            group = levels[1 + len(chart.drill.subsequent_groups)]
     validate_query(datasets, chart.query.model_copy(update={"filters": filters, "group_by": group}))
 
 
@@ -81,11 +97,25 @@ def authorized_analysis(datasets, analysis, *, redact=False):
     properties = {prop.id: prop for prop in analysis.properties
                   if permitted(validate_query, datasets, QuerySpec(dataset_id=prop.dataset_id,
                                aggregation="count_rows", filters=[property_filter(prop)]))}
+    def is_visible(chart):
+        if chart.id not in allowed:
+            return False
+        relation = chart.relationship
+        if relation is None:
+            return True
+        source = allowed.get(relation.source_visualization)
+        return source is not None and permitted(
+            validate_relationship, datasets, source.query.dataset_id, relation.source_column,
+            chart.query.dataset_id, relation.target_column,
+        )
+
+    allowed = {chart.id: chart for page in analysis.pages for chart in page.visualizations
+               if permitted(validate_chart, datasets, chart, schemes, properties)}
     pages, locked = [], []
     for page in analysis.pages:
         charts = []
         for position, chart in enumerate(page.visualizations):
-            if permitted(validate_chart, datasets, chart, schemes, properties):
+            if is_visible(chart):
                 charts.append(chart)
             else:
                 locked.append(LockedVisualization(page_id=page.id, position=position))

@@ -7,12 +7,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from .document_routes import add_document_routes, document_errors
+from .document_routes import add_document_routes, document_errors, validate_relationship
 from .documents import AnalysisSpec
 from .identity import DenyIdentity, IdentityError, IdentityVerifier
-from .query.expressions import AGGREGATES, FUNCTIONS, Compiler, ExpressionError
-from .query.models import ExpressionAdvice, ExpressionCheck, DatasetSummary, Principal, QueryResponse, QuerySpec, RowQuery, RowResult
-from .query.planner import InvalidQuery, calculated_fields, identifier
+from .query.expressions import AGGREGATES, FUNCTIONS, WINDOW_FUNCTIONS, Compiler, ExpressionError
+from .query.models import ExpressionAdvice, ExpressionCheck, DatasetSummary, FilterSpec, Principal, QueryResponse, QuerySpec, RowQuery, RowResult
+from .query.planner import InvalidQuery, calculated_fields, group_value, identifier
 from .query.service import QueryService, QueryUnavailable
 from .request_limits import LimitJsonRequests
 
@@ -72,14 +72,14 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
             raise HTTPException(404, "Dataset unavailable")
         columns = {column.id: column.kind for column in grant.summary.columns}
         functions = FUNCTIONS if spec.grouped else [name for name in FUNCTIONS
-                                                     if name not in AGGREGATES and name != "moving_avg"]
+                                                     if name not in AGGREGATES and name not in WINDOW_FUNCTIONS]
         try:
-            if spec.grouped:
+            if spec.calculations:
                 columns.update({item.name: result.kind for item, result in
-                                calculated_fields(spec.calculations, columns, identifier, grant.row_id)})
-            output, window = Compiler(columns, identifier).compile(spec.formula, grouped=spec.grouped)
+                                calculated_fields(spec.calculations, columns, identifier, grant.row_id, grant.engine)})
+            output, window = Compiler(columns, identifier, grant.engine).compile(spec.formula, grouped=spec.grouped)
             if window and (not spec.group_by or spec.split_by or spec.shape_by or spec.size_by or spec.comparison_measure):
-                raise ExpressionError("Moving average requires a single group axis")
+                raise ExpressionError("Window functions require a single group axis")
             return ExpressionAdvice(columns=list(columns), functions=functions, kind=output.kind)
         except ExpressionError as error:
             return ExpressionAdvice(columns=list(columns), functions=functions, error=str(error),
@@ -92,6 +92,31 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
             with document_errors():
                 documents.access(principal, identifier)
 
+    def resolve_scope(principal, spec):
+        grants = catalog(principal)
+        target = grants.get(spec.dataset_id)
+        if target is None:
+            raise HTTPException(404, "Dataset unavailable")
+        scope = spec.related_scope
+        if scope is None:
+            return spec, target
+        if scope.source_dataset == spec.dataset_id or len(spec.filters) >= 16:
+            raise InvalidQuery("Relationship requires a different dataset and room for one filter")
+        source, kind = validate_relationship(
+            grants, scope.source_dataset, scope.source_column, spec.dataset_id, scope.target_column,
+        )
+        keys = queries.execute(principal, source, QuerySpec(
+            dataset_id=scope.source_dataset, group_by=scope.source_column, aggregation="count_rows",
+            filters=scope.filters, selection=scope.selection, calculations=scope.calculations, limit=51,
+        ))
+        values = [group_value(kind, row.group) for row in keys.rows if row.group is not None]
+        if keys.truncated or len(values) > 50:
+            raise InvalidQuery("Relationship exceeds 50 matching keys. Narrow the source analysis.")
+        filters = list(spec.filters)
+        if values:
+            filters.append(FilterSpec(column=scope.target_column, operator="in", values=values))
+        return spec.model_copy(update={"filters": filters, "empty_scope": spec.empty_scope or not values}), target
+
     @app.post("/api/v1/query", operation_id="executeQuery", response_model_exclude_unset=True)
     def execute_query(
         spec: QuerySpec, principal: Annotated[Principal, Depends(caller)], response: Response,
@@ -99,11 +124,9 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
     ) -> QueryResponse:
         response.headers["Cache-Control"] = "no-store"
         require_document(principal, x_analysis_document)
-        grant = catalog(principal).get(spec.dataset_id)
-        if grant is None:
-            raise HTTPException(status_code=404, detail="Dataset unavailable")
         try:
-            result = queries.execute(principal, grant, spec)
+            resolved, grant = resolve_scope(principal, spec)
+            result = queries.execute(principal, grant, resolved)
             if grant.row_id and grant.data_revision:
                 return result.model_copy(update={"source_revision": grant.data_revision})
             return result
@@ -119,11 +142,9 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
     ) -> RowResult:
         response.headers["Cache-Control"] = "no-store"
         require_document(principal, x_analysis_document)
-        grant = catalog(principal).get(spec.query.dataset_id)
-        if grant is None:
-            raise HTTPException(404, "Dataset unavailable")
         try:
-            return queries.rows(grant, spec)
+            resolved, grant = resolve_scope(principal, spec.query)
+            return queries.rows(grant, spec.model_copy(update={"query": resolved}))
         except InvalidQuery as error:
             raise HTTPException(422, str(error)) from None
         except QueryUnavailable:

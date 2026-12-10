@@ -26,8 +26,12 @@
 
 ## Phase 2 진행 기록
 
-외부 Impala 조회와 상위 연동 서비스의 OIDC 인증을 아키텍처에 반영했다. 등록 데이터셋 목록, 집계 API, 합성 데이터 탐색 화면, 조건부 결과 캐시와 계약 대역 검증을 추가했다. PostgreSQL 문서 저장, 파일 업로드, Brush·원천 행 Marking 및 피벗은 후속 기능이다. 운영 인증 전달 방식과 Impala 데이터 권한, 접속 경로 및 실제 호출 지연은 배포 환경에서 확인한다. [계약](../specifications/federated-query.md) · [테스트](../testing/query-foundation.md)
+외부 Impala 조회와 상위 연동 서비스의 OIDC 인증을 아키텍처에 반영했다. 등록 데이터셋 목록, 집계 API, 합성 데이터 탐색 화면, 조건부 결과 캐시와 계약 대역 검증을 추가했다. 후속 단계에서 PostgreSQL 문서 저장, 파일 업로드, Brush·원천 행 Marking 및 피벗을 구현했다. Impala 조회와 OIDC 로그인은 외부 시스템 연계로 제품 개발 범위를 종결했다. 실제 운영 연계 확인은 배포 범위다. [계약](../specifications/federated-query.md) · [테스트](../testing/query-foundation.md)
 
 ## 워크스페이스 후속 구현
 
 Phase 2~5의 문서 영속화, 다중 페이지·시각화 편집, 버전형 파일 로딩, 집계·교차표·필터·원천 행 Marking 및 브라우저 검증을 확장했다. P1에서 계층 드릴다운·문서 변수·로컬 Join/Union·데이터 계보, P2에서 문서 버전 이력의 일부를 구현했다. [검증 결과](../testing/workspace-results.md) · [남은 단계](remaining-work.md)
+
+## P0·P1 제품 배포 후보
+
+파일 갱신과 자료 변환, 다중 레벨 계층, 관계 동작, 분포 선택, 리치 텍스트와 CSV를 포함한 배포 후보를 준비했다. 실제 상위 플랫폼과 외부 조회 연결은 배포 환경의 인계 범위다. [배포 명세](../specifications/p1-release.md) · [검증](../testing/p1-release-results.md) · [후속 범위](remaining-work.md)

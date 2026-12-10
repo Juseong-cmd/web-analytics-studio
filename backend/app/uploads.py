@@ -16,8 +16,8 @@ import duckdb
 from fastapi import Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from .query.models import ColumnDefinition, DatasetGrant, DatasetLineage, DatasetSummary, Identifier, Kind, QueryModel
-from .query.planner import duckdb_identifier
+from .query.models import ColumnDefinition, DatasetGrant, DatasetLineage, DatasetSummary, FilterSpec, Identifier, Kind, QueryModel, QuerySpec
+from .query.planner import InvalidQuery, QuerySource, duckdb_identifier
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -35,6 +35,11 @@ class Transformation(QueryModel):
     operation: Literal["inner", "left", "union_all"]
     left_key: Identifier | None = None
     right_key: Identifier | None = None
+
+
+class SnapshotTransform(QueryModel):
+    columns: list[Identifier] | None = None
+    filters: list[FilterSpec] | None = None
 
 
 class UploadError(Exception):
@@ -98,9 +103,18 @@ class UploadStore:
         return DatasetGrant(summary, ("uploaded_data",), "duckdb", "owner-1", summary.id,
                             row_id=ROW_ID, parquet_path=str(descriptor.with_name("data.parquet")))
 
-    def add(self, owner, title, file_format, path):
-        return self._publish(owner, lambda identifier, staging:
-                             self.normalize(identifier, title, file_format, path, staging))
+    def add(self, owner, title, file_format, path, refresh=None):
+        previous = self.owned_grant(owner, refresh).summary if refresh else None
+
+        def build(identifier, staging):
+            summary = self.normalize(identifier, title, file_format, path, staging)
+            if previous is None:
+                return summary
+            if {column.id: column.kind for column in previous.columns} != {column.id: column.kind for column in summary.columns}:
+                raise UploadError("Refresh requires the same column names and types")
+            return summary.model_copy(update={"lineage": DatasetLineage(operation="refresh", inputs=[previous.id])})
+
+        return self._publish(owner, build)
 
     def owned_grant(self, owner, identifier):
         if not re.fullmatch(r"upload_[0-9a-f]{32}", identifier):
@@ -195,6 +209,34 @@ class UploadStore:
                                              "title": grant.summary.title[:107] + " (converted)",
                                              "lineage": DatasetLineage(operation="convert", inputs=[grant.summary.id])})
 
+    def derive(self, owner, identifier, spec):
+        grant = self.owned_grant(owner, identifier)
+        if (spec.columns is None) == (spec.filters is None):
+            raise UploadError("Choose one filter or projection operation")
+        if spec.filters is not None and not 1 <= len(spec.filters) <= 16:
+            raise UploadError("Snapshot requires one to sixteen filters")
+        available = {column.id: column for column in grant.summary.columns}
+        names = list(available) if spec.columns is None else spec.columns
+        if not 1 <= len(names) <= len(available) or len(set(names)) != len(names) or any(name not in available for name in names):
+            raise UploadError("Choose distinct source columns")
+        operation = "filter" if spec.filters is not None else "project"
+
+        def build(snapshot, staging):
+            query = QuerySpec(dataset_id=identifier, aggregation="count_rows", filters=spec.filters or [])
+            source = QuerySource(query, grant, duckdb_identifier)
+            fields = ", ".join(map(duckdb_identifier, [ROW_ID, *names]))
+            with closing(upload_connection()) as connection:
+                connection.from_parquet(grant.parquet_path).create_view(grant.table[0])
+                connection.sql(f"SELECT {fields} FROM {source.table}{source.where()}",
+                               params=source.parameters).write_parquet(str(staging / "data.parquet"))
+            return grant.summary.model_copy(update={
+                "id": snapshot, "title": f"{grant.summary.title[:108]} ({operation})",
+                "columns": [available[name] for name in names],
+                "lineage": DatasetLineage(operation=operation, inputs=[identifier]),
+            })
+
+        return self._publish(owner, build)
+
     @staticmethod
     def combine(identifier, left, right, spec, staging):
         quote = duckdb_identifier
@@ -251,6 +293,7 @@ def add_upload_routes(app, caller, uploads):
         request: Request, response: Response, owner: Annotated[Principal, Depends(caller)],
         x_dataset_name: Annotated[str, Header(max_length=1500)],
         x_dataset_format: Annotated[str, Header()],
+        x_refresh_dataset: Annotated[Identifier | None, Header()] = None,
     ) -> DatasetSummary:
         title = unquote(x_dataset_name).strip()
         if x_dataset_format not in {"csv", "tsv", "parquet"} or not 1 <= len(title) <= 120:
@@ -270,7 +313,9 @@ def add_upload_routes(app, caller, uploads):
                 if not size:
                     raise HTTPException(422, "Dataset is empty")
                 try:
-                    dataset = await run_in_threadpool(uploads.add, owner, title, x_dataset_format, path)
+                    dataset = await run_in_threadpool(uploads.add, owner, title, x_dataset_format, path, x_refresh_dataset)
+                except FileNotFoundError:
+                    raise HTTPException(404, "Dataset unavailable") from None
                 except UploadError as error:
                     raise HTTPException(422, str(error)) from None
             response.headers["Cache-Control"] = "no-store"
@@ -311,3 +356,20 @@ def add_upload_routes(app, caller, uploads):
             uploads.admission.release()
         response.headers["Cache-Control"] = "no-store"
         return dataset
+
+
+    @app.post("/api/v1/datasets/{identifier}/snapshots", status_code=201, operation_id="deriveDataset")
+    def derive_dataset(identifier: Identifier, spec: SnapshotTransform, response: Response,
+                       owner: Annotated[Principal, Depends(caller)]) -> DatasetSummary:
+        if not uploads.admission.acquire(blocking=False):
+            raise HTTPException(503, "Transformation capacity exhausted")
+        try:
+            result = uploads.derive(owner, identifier, spec)
+        except FileNotFoundError:
+            raise HTTPException(404, "Dataset unavailable") from None
+        except (UploadError, InvalidQuery) as error:
+            raise HTTPException(422, str(error)) from None
+        finally:
+            uploads.admission.release()
+        response.headers["Cache-Control"] = "no-store"
+        return result

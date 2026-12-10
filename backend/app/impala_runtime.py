@@ -91,6 +91,11 @@ def create_impala_app():
     from .uploads import configured_uploads, upload_connection
     from .query.engines import DuckDBEngine
 
-    return create_app(verifier=verifier, grants=grants,
+    app = create_app(verifier=verifier, grants=grants,
                       engines={"impala": ImpalaEngine(connection), "duckdb": DuckDBEngine(upload_connection)},
                       documents=configured_documents(), uploads=configured_uploads())
+
+    if directory := os.environ.get("WAS_FRONTEND_DIST"):
+        from .web import serve_workspace
+        serve_workspace(app, directory)
+    return app

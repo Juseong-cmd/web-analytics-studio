@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExpressionEditor } from "./ExpressionEditor";
-import { calculatedColumns, twoDimensions, defaultDisplay, displayCell, getResults, type Aggregation, type Calculation, type Cell, type ChartKind, type Column, type Filter, type Visualization } from "./api";
+import { calculatedColumns, twoDimensions, defaultDisplay, displayCell, getResults, type Aggregation, type Calculation, type Cell, type ChartKind, type Column, type Filter, type FormatRule, type Visualization } from "./api";
 
 const AGGREGATIONS: { value: Aggregation; label: string }[] = [
   { value: "count_rows", label: "Count rows" }, { value: "sum", label: "Sum" },
@@ -137,11 +137,14 @@ export function FilterProperties({ columns, chart, token, documentId, change }: 
   </div>;
 }
 
-export function QueryProperties({ columns: source, chart, token, change, run }: {
-  columns: Column[]; token: string; chart: Visualization; change: (chart: Visualization) => void; run: () => void;
+export function QueryProperties({ columns: source, chart, charts, token, change, run }: {
+  columns: Column[]; token: string; chart: Visualization; charts: Visualization[]; change: (chart: Visualization) => void; run: () => void;
 }) {
   const query = chart.query;
   const columns = calculatedColumns(source, query);
+  const [columnSearch, setColumnSearch] = useState("");
+  const matching = (column: Column) => column.id.toLowerCase().includes(columnSearch.trim().toLowerCase()) ||
+    [query.group_by, query.split_by, query.shape_by, query.size_by, query.measure, query.comparison_measure].includes(column.id);
   const numericColumns = columns.filter((column) => ["number", "integer"].includes(column.kind));
 
   function changeAggregation(aggregation: Aggregation) {
@@ -172,6 +175,11 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
   const colorAvailable = ["bar", "line", "scatter"].includes(chart.kind);
   const display = chart.display ?? defaultDisplay;
 
+  const rules = chart.format_rules ?? [];
+  function changeRule(index: number, rule: FormatRule) {
+    change({ ...chart, format_rules: rules.map((value, position) => position === index ? rule : value) });
+  }
+
   function axisBound(bound: "minimum" | "maximum", raw: string) {
     const value = raw === "" ? null : Number(raw);
     if (value !== null && (!Number.isFinite(value) || display.scale === "log" && value <= 0 ||
@@ -188,6 +196,7 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
             disabled={columns.length < 2 && twoDimensions(value) || !numericColumns.length && ["histogram", "boxplot", "combo"].includes(value)}>{label}</option>)}
         </select>
       </label>
+      <label>Find columns<input value={columnSearch} onChange={(event) => setColumnSearch(event.target.value)} /></label>
       {chart.kind !== "histogram" && <label>Group by
         <select value={query.group_by ?? ""} onChange={(event) => {
           const group = event.target.value || null;
@@ -198,23 +207,23 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
             shape_by: !group || group === query.shape_by ? null : query.shape_by } });
         }}>
           {!groupRequired && <option value="">Entire dataset</option>}
-          {columns.map((column) => <option key={column.id}>{column.id}</option>)}
+          {columns.filter(matching).map((column) => <option value={column.id} key={column.id}>{column.id} · {column.kind}</option>)}
         </select>
       </label>}
       {multipleGroups && <label>Split by
         <select value={query.split_by ?? ""} onChange={(event) =>
-          change({ ...chart, drill: chart.drill?.next_column === event.target.value ? null : chart.drill,
+          change({ ...chart, drill: [chart.drill?.next_column, ...(chart.drill?.additional_levels ?? [])].includes(event.target.value) ? null : chart.drill,
             query: { ...query, split_by: event.target.value } })}>
-          {columns.filter((column) => column.id !== query.group_by && column.id !== query.shape_by).map((column) =>
+          {columns.filter(matching).filter((column) => column.id !== query.group_by && column.id !== query.shape_by).map((column) =>
             <option key={column.id}>{column.id}</option>)}
         </select>
       </label>}
       {colorAvailable && query.group_by && <label>Color by
         <select value={query.split_by ?? ""} onChange={(event) =>
-          change({ ...chart, drill: chart.drill?.next_column === event.target.value ? null : chart.drill,
+          change({ ...chart, drill: [chart.drill?.next_column, ...(chart.drill?.additional_levels ?? [])].includes(event.target.value) ? null : chart.drill,
             query: { ...query, split_by: event.target.value || null } })}>
           <option value="">Single series</option>
-          {columns.filter((column) => column.id !== query.group_by && column.id !== query.shape_by).map((column) =>
+          {columns.filter(matching).filter((column) => column.id !== query.group_by && column.id !== query.shape_by).map((column) =>
             <option key={column.id}>{column.id}</option>)}
         </select>
       </label>}
@@ -228,8 +237,22 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
             <option key={column.id}>{column.id}</option>)}
         </select>
       </label>}
-      {chart.drill?.active && <button type="button" onClick={() =>
-        change({ ...chart, drill: { ...chart.drill!, active: false, group: null } })}>Drill up</button>}
+      {chart.drill && <label>Next hierarchy level<select value="" disabled={(chart.drill.additional_levels?.length ?? 0) >= 3}
+        onChange={(event) => {
+          const drill = chart.drill!;
+          if (event.target.value) change({ ...chart, drill: { ...drill, additional_levels: [...(drill.additional_levels ?? []), event.target.value] } });
+        }}>
+        <option value="">Add a deeper level</option>
+        {columns.filter((item) => ![query.group_by, query.split_by, query.shape_by, chart.drill?.next_column,
+          ...(chart.drill?.additional_levels ?? [])].includes(item.id)).map((item) => <option key={item.id}>{item.id}</option>)}
+      </select></label>}
+      {!!chart.drill?.additional_levels?.length && <p>Hierarchy: {[query.group_by, chart.drill.next_column,
+        ...chart.drill.additional_levels].join(" / ")}</p>}
+      {chart.drill?.active && <button type="button" onClick={() => {
+        const drill = chart.drill!;
+        change({ ...chart, drill: drill.subsequent_groups?.length ? { ...drill, subsequent_groups: drill.subsequent_groups.slice(0, -1) }
+          : { ...drill, active: false, group: null } });
+      }}>Drill up</button>}
       {chart.kind === "scatter" && <>
         <label>Size by<select value={query.size_by ?? ""} onChange={(event) =>
           change({ ...chart, query: { ...query, size_by: event.target.value || null } })}>
@@ -238,7 +261,7 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
             .map((column) => <option key={column.id}>{column.id}</option>)}
         </select></label>
         {query.group_by && <label>Shape by<select value={query.shape_by ?? ""} onChange={(event) =>
-          change({ ...chart, drill: chart.drill?.next_column === event.target.value ? null : chart.drill,
+          change({ ...chart, drill: [chart.drill?.next_column, ...(chart.drill?.additional_levels ?? [])].includes(event.target.value) ? null : chart.drill,
             query: { ...query, shape_by: event.target.value || null } })}>
           <option value="">Uniform shape</option>
           {columns.filter((column) => ![query.group_by, query.split_by].includes(column.id))
@@ -263,7 +286,7 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
       {!query.expression && query.aggregation !== "count_rows" && <label>Measure
         <select value={query.measure ?? ""} onChange={(event) =>
           change({ ...chart, query: { ...query, measure: event.target.value } })}>
-          {columns.filter((column) => !["sum", "avg"].includes(query.aggregation)
+          {columns.filter(matching).filter((column) => !["sum", "avg"].includes(query.aggregation)
             || ["integer", "number"].includes(column.kind)).map((column) => <option key={column.id}>{column.id}</option>)}
         </select>
       </label>}
@@ -281,7 +304,8 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
           {Array.from({ length: 39 }, (_, index) => <option key={index + 2}>{index + 2}</option>)}
         </select>
       </label>}
-      <ExpressionEditor key={chart.kind} columns={source} chart={chart} token={token} change={change} />
+      <ExpressionEditor key={chart.kind} columns={source} chart={chart} token={token} change={change}
+        reusable={charts.filter((item) => item.id !== chart.id && item.query.dataset_id === query.dataset_id && item.query.calculations?.length)} />
       <details>
         <summary>Chart display</summary>
         <label><input type="checkbox" checked={display.legend} onChange={(event) =>
@@ -294,6 +318,24 @@ export function QueryProperties({ columns: source, chart, token, change, run }: 
         </select></label>
         <label>Highlight values at or above<input type="number" step="any" value={chart.emphasis_threshold ?? ""}
           onChange={(event) => change({ ...chart, emphasis_threshold: event.target.value === "" ? null : Number(event.target.value) })} /></label>
+        <fieldset>
+          <legend>Conditional formatting</legend>
+          {rules.map((rule, index) => <div key={index}>
+            <label>Comparison<select value={rule.operator} onChange={(event) =>
+              changeRule(index, { ...rule, operator: event.target.value as FormatRule["operator"] })}>
+              <option value="gte">At least</option><option value="lte">At most</option><option value="eq">Equal to</option>
+            </select></label>
+            <label>Rule value<input type="number" step="any" value={rule.value} onChange={(event) =>
+              changeRule(index, { ...rule, value: Number(event.target.value) })} /></label>
+            <label>Rule tone<select value={rule.tone} onChange={(event) =>
+              changeRule(index, { ...rule, tone: event.target.value as FormatRule["tone"] })}>
+              <option value="amber">Amber</option><option value="green">Green</option><option value="blue">Blue</option>
+            </select></label>
+            <button type="button" onClick={() => change({ ...chart, format_rules: rules.filter((_, position) => position !== index) })}>Remove rule</button>
+          </div>)}
+          <button type="button" disabled={rules.length >= 6} onClick={() =>
+            change({ ...chart, format_rules: [...rules, { operator: "gte", tone: "amber", value: 0 }] })}>Add formatting rule</button>
+        </fieldset>
         <label>Value axis scale<select value={display.scale} onChange={(event) => {
           const scale = event.target.value as "linear" | "log";
           change({ ...chart, display: { ...display, scale, minimum: null, maximum: null } });

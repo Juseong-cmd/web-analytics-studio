@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { ApiError, calculatedColumns, exportDocument, twoDimensions, editColumnType, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
-  type AnalysisSpec, type AnalysisSummary, type Capabilities, type Cell, type Dataset, type Filter, type Kind, type Visualization } from "./api";
+  type AnalysisSpec, type AnalysisSummary, type Capabilities, type Cell, type Dataset, type Filter, type Kind, type RelatedScope, type Visualization } from "./api";
+import { RelationshipEditor } from "./RelationshipEditor";
+import { TextWidgets } from "./TextWidgets";
 import { SharingPanel } from "./SharingPanel";
 import { DataCanvas } from "./DataCanvas";
 import { FilterProperties, QueryProperties } from "./QueryProperties";
@@ -46,7 +48,14 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const [epoch, setEpoch] = useState(0);
   const [showProperties, setShowProperties] = useState(true);
   const [showData, setShowData] = useState(true);
-  const [propertiesWidth, setPropertiesWidth] = useState(210);
+  const [propertiesWidth, setPropertiesWidth] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem("was.properties.width"));
+      return stored >= 170 && stored <= 300 ? stored : 210;
+    } catch {
+      return 210;
+    }
+  });
   const [typeColumn, setTypeColumn] = useState("");
   const [columnKind, setColumnKind] = useState<Kind>("text");
   const [revisions, setRevisions] = useState<number[]>([]);
@@ -65,6 +74,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const pending = useRef<AbortController | undefined>(undefined);
 
   const page = draft.pages.find((item) => item.id === pageId) ?? draft.pages[0];
+  const allCharts = draft.pages.flatMap((item) => item.visualizations);
   const active = page.visualizations.find((item) => item.id === chartId) ?? page.visualizations[0];
   const dataset = datasets.find((item) => item.id === active?.query.dataset_id);
   const schemes = draft.filter_schemes ?? [];
@@ -156,7 +166,18 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
 
   function edit(change: (analysis: AnalysisSpec) => AnalysisSpec) {
     if (!canEdit) return;
-    setHistory((before) => ({ past: [...before.past.slice(-49), before.draft], draft: change(before.draft), future: [] }));
+    setHistory((before) => {
+      const next = change(before.draft);
+      const retained = new Map(next.pages.flatMap((page) => page.visualizations.map((item) => [item.id, item] as const)));
+      const pages = next.pages.map((page) => ({ ...page, visualizations: page.visualizations.map((item) => {
+        const relation = item.relationship;
+        if (!relation) return item;
+        const source = retained.get(relation.source_visualization);
+        if (!source || source.relationship || source.query.dataset_id === item.query.dataset_id) return { ...item, relationship: null };
+        return item;
+      }) }));
+      return { past: [...before.past.slice(-49), before.draft], draft: { ...next, pages }, future: [] };
+    });
   }
 
   function undo() {
@@ -352,17 +373,39 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     }
   }
 
-  async function importData(event: ChangeEvent<HTMLInputElement>, replace = false) {
+  function refreshSource(next: Dataset, chart: Visualization) {
+    const scheme = schemes.find((item) => item.id === chart.filter_scheme_id);
+    const property = properties.find((item) => item.id === chart.property_id);
+    const updatedScheme = scheme && { ...scheme, id: crypto.randomUUID(), dataset_id: next.id };
+    const updatedProperty = property && { ...property, id: crypto.randomUUID(), dataset_id: next.id };
+    if ((updatedScheme && schemes.length >= 20) || (updatedProperty && properties.length >= 20)) {
+      setError("Free a filter scheme or property slot before refreshing.");
+      return;
+    }
+    edit((analysis) => ({ ...analysis,
+      filter_schemes: updatedScheme ? [...schemes, updatedScheme] : schemes,
+      properties: updatedProperty ? [...properties, updatedProperty] : properties,
+      pages: analysis.pages.map((item) => ({ ...item, visualizations: item.visualizations.map((entry) =>
+        entry.id === chart.id ? { ...entry, filter_scheme_id: updatedScheme?.id ?? null, property_id: updatedProperty?.id ?? null,
+          query: { ...entry.query, dataset_id: next.id } } : entry) })),
+    }));
+    setEpoch((value) => value + 1);
+  }
+
+  async function importData(event: ChangeEvent<HTMLInputElement>, replace = false, refresh = false) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setBusy(true);
     setError("");
     try {
-      const uploaded = await uploadDataset(token, file);
+      if (refresh && !active) return;
+      const uploaded = await uploadDataset(token, file, refresh ? active?.query.dataset_id : undefined);
       onUpload(uploaded);
       const chart = createChart(uploaded);
-      if (replace && active) {
+      if (refresh && active) {
+        refreshSource(uploaded, active);
+      } else if (replace && active) {
         replaceSource(uploaded);
       } else if (page.visualizations.length < 20) {
         editCharts((items) => [...items, chart]);
@@ -384,6 +427,43 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
       next.splice(target, 0, next.splice(index, 1)[0]);
       return next;
     });
+  }
+
+  function effectiveQuery(chart: Visualization) {
+    const data = datasets.find((item) => item.id === chart.query.dataset_id);
+    const columns = data ? calculatedColumns(data.columns, chart.query) : [];
+    const scheme = schemes.find((item) => item.id === chart.filter_scheme_id);
+    const prop = properties.find((item) => item.id === chart.property_id);
+    const filters: Filter[] = [...chart.query.filters, ...(scheme?.filters ?? [])];
+    if (prop) filters.push({ column: prop.column, operator: prop.value === null ? "is_null" : "eq", value: prop.value });
+    let groupBy = chart.query.group_by;
+    if (groupBy && chart.drill?.active) {
+      const levels = [groupBy, chart.drill.next_column, ...(chart.drill.additional_levels ?? [])];
+      const path = [chart.drill.group, ...(chart.drill.subsequent_groups ?? [])];
+      path.forEach((raw, index) => {
+        const level = levels[index];
+        const kind = columns.find((column) => column.id === level)?.kind;
+        const value = typeof raw === "string" && (kind === "integer" || kind === "number") ? Number(raw) : raw;
+        filters.push({ column: level, operator: value === null ? "is_null" : "eq", value });
+      });
+      groupBy = levels[path.length];
+    }
+    return { ...chart.query, group_by: groupBy, filters };
+  }
+
+  function relationScopes(chart: Visualization) {
+    const relationship = chart.relationship;
+    const source = allCharts.find((item) => item.id === relationship?.source_visualization);
+    if (!source || !relationship) return {};
+    const upstream = effectiveQuery(source);
+    const marked = marks[markScheme]?.[source.query.dataset_id];
+    const scope: RelatedScope = { source_dataset: upstream.dataset_id, source_column: relationship.source_column,
+      target_column: relationship.target_column, filters: upstream.filters, calculations: upstream.calculations };
+    const selection = marked?.rows.length ? { revision: marked.revision, rows: marked.rows.map((row) => row.id) } : undefined;
+    return {
+      filterScope: upstream.filters.length || marked?.limited ? { ...scope, selection: marked?.limited ? selection : undefined } : undefined,
+      highlightScope: selection ? { ...scope, selection } : undefined,
+    };
   }
 
   async function exportAnalysis() {
@@ -434,7 +514,9 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
       {capabilities.uploads && <><label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !canEdit}
         onChange={(event) => void importData(event)} /></label>
       <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active || !canEdit}
-        onChange={(event) => void importData(event, true)} /></label></>}
+        onChange={(event) => void importData(event, true)} /></label>
+      {dataset?.type_editable && <label>Refresh active file source<input type="file" accept=".csv,.tsv,.parquet"
+        disabled={busy || !canEdit} onChange={(event) => void importData(event, false, true)} /></label>}</>}
       <label>Marking scheme
         <select aria-label="Marking scheme" value={markScheme} onChange={(event) => { resetMarkRequests(); setMarkScheme(event.target.value); }}>
           {markSchemes.map((scheme) => <option key={scheme}>{scheme}</option>)}
@@ -551,19 +633,8 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         {page.visualizations.map((chart, index) => {
           const data = datasets.find((item) => item.id === chart.query.dataset_id);
           const columns = data ? calculatedColumns(data.columns, chart.query) : [];
-          const scheme = schemes.find((item) => item.id === chart.filter_scheme_id);
-          const prop = properties.find((item) => item.id === chart.property_id);
-          const filters: Filter[] = [...chart.query.filters, ...(scheme?.filters ?? [])];
-          if (prop) filters.push({ column: prop.column, operator: prop.value === null ? "is_null" : "eq", value: prop.value });
-          let groupBy = chart.query.group_by;
-          if (groupBy && chart.drill?.active) {
-            const kind = columns.find((column) => column.id === groupBy)?.kind;
-            const raw = chart.drill.group;
-            const value = typeof raw === "string" && (kind === "integer" || kind === "number") ? Number(raw) : raw;
-            filters.push({ column: groupBy, operator: value === null ? "is_null" : "eq", value });
-            groupBy = chart.drill.next_column;
-          }
-          const displayChart = { ...chart, query: { ...chart.query, group_by: groupBy, filters } };
+          const { filterScope, highlightScope } = relationScopes(chart);
+          const displayChart = { ...chart, query: { ...effectiveQuery(chart), related_scope: filterScope } };
           const position = visiblePositions[index];
           const previous = index > 0 ? visiblePositions[index - 1] : -1;
           return <Fragment key={chart.id}>
@@ -630,7 +701,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
                 </select>
               </label>}
             </div>}
-            {data ? <VisualizationPanel key={`${data.id}:${epoch}:${chart.kind}`} dataset={data} chart={displayChart} token={token} documentId={current?.id} canExport={canExport}
+            {data ? <VisualizationPanel key={`${data.id}:${epoch}:${chart.kind}`} dataset={data} chart={displayChart} token={token} documentId={current?.id} canExport={canExport} relatedHighlight={highlightScope}
               marks={marks[markScheme]?.[data.id]} run={runs[chart.id] ?? 0}
               beginMark={() => {
                 const key = JSON.stringify([markScheme, data.id]);
@@ -640,8 +711,12 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
                 return controller;
               }}
               cancelMark={() => requests.current.get(JSON.stringify([markScheme, data.id]))?.abort()}
-              onDrill={canEdit && chart.drill && !chart.drill.active ? (group) =>
-                editChart({ ...chart, drill: { ...chart.drill!, active: true, group } }) : undefined}
+              onDrill={canEdit && chart.drill && (!chart.drill.active ||
+                (chart.drill.subsequent_groups?.length ?? 0) < (chart.drill.additional_levels?.length ?? 0)) ? (group) => {
+                const drill = chart.drill!;
+                editChart({ ...chart, drill: drill.active ?
+                  { ...drill, subsequent_groups: [...(drill.subsequent_groups ?? []), group] } : { ...drill, active: true, group } });
+              } : undefined}
               changeMarks={(change) => setMarks((values) => ({ ...values, [markScheme]: {
                 ...values[markScheme], [data.id]: change(values[markScheme]?.[data.id]),
               } }))} />
@@ -649,12 +724,20 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
           </article></Fragment>;
         })}
         {Array.from(lockedPositions).filter((slot) => slot > (visiblePositions.at(-1) ?? -1)).map(lockedWidget)}
+        <TextWidgets widgets={page.text_widgets ?? []} readOnly={!canEdit}
+          change={(widgets) => edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
+            item.id === page.id ? { ...item, text_widgets: widgets } : item) }))} />
       </div>
       {showProperties && canEdit && active && dataset && <div className="properties-pane">
         <label>Properties width<input type="range" min="170" max="300" step="10" value={propertiesWidth}
-          onChange={(event) => setPropertiesWidth(Number(event.target.value))} /></label>
-        <QueryProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active} token={token}
+          onChange={(event) => {
+            const width = Number(event.target.value);
+            setPropertiesWidth(width);
+            try { localStorage.setItem("was.properties.width", String(width)); } catch { /* Browser storage may be disabled. */ }
+          }} /></label>
+        <QueryProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active} charts={allCharts} token={token}
           change={editChart} run={() => setRuns((values) => ({ ...values, [active.id]: (values[active.id] ?? 0) + 1 }))} />
+        <RelationshipEditor key={`relation:${active.id}:${epoch}`} chart={active} charts={allCharts} datasets={datasets} change={editChart} />
       </div>}
     </div>
     <footer className="workspace-status">

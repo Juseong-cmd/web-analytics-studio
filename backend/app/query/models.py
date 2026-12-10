@@ -40,6 +40,15 @@ class CalculatedColumn(QueryModel):
     kind: Kind | None = None
 
 
+class RelatedScope(QueryModel):
+    source_dataset: Identifier
+    source_column: Identifier
+    target_column: Identifier
+    filters: list[FilterSpec] = Field(default_factory=list, max_length=16)
+    calculations: list[CalculatedColumn] = Field(default_factory=list, max_length=8)
+    selection: Selection | None = None
+
+
 class QuerySpec(QueryModel):
     dataset_id: Identifier
     group_by: Identifier | None = None
@@ -50,6 +59,8 @@ class QuerySpec(QueryModel):
     measure: Identifier | None = None
     calculations: list[CalculatedColumn] = Field(default_factory=list, max_length=8)
     expression: str | None = Field(default=None, min_length=1, max_length=1024)
+    related_scope: RelatedScope | None = None
+    empty_scope: bool = False
     pivot_totals: bool = False
     comparison_measure: Identifier | None = None
     distribution: Literal["histogram", "boxplot"] | None = None
@@ -75,7 +86,7 @@ class ColumnDefinition(QueryModel):
 
 
 class DatasetLineage(QueryModel):
-    operation: Literal["convert", "inner", "left", "union_all"]
+    operation: Literal["convert", "inner", "left", "union_all", "refresh", "filter", "project"]
     inputs: list[Identifier] = Field(min_length=1, max_length=2)
 
 
@@ -97,6 +108,7 @@ class ResultRow(QueryModel):
     row_count: int
     comparison: str | int | float | None = None
     upper: float | None = None
+    bin_index: int | None = None
     box: list[float] | None = None
     outliers: int | None = None
 
@@ -141,6 +153,7 @@ class DatasetGrant:
 class RowQuery(QueryModel):
     query: QuerySpec
     group_selected: bool = False
+    histogram_bin: int | None = Field(default=None, ge=0, le=39)
     expected_revision: str | None = Field(default=None, max_length=120)
     group: Value | None = None
     split: Value | None = None
