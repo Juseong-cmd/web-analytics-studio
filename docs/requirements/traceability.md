@@ -128,8 +128,8 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-QA-004 | In Progress | [명세](../testing/strategy.md) | 0011 | [Golden PoC](../../benchmarks/test_duckdb_poc.py) | [정확성 결과](../benchmarking/results.md) |
 | REQ-QA-005 | Approved | [명세](../testing/strategy.md) | 0011 | — | — |
 | REQ-QA-006 | In Progress | [명세](../testing/strategy.md) | 0011 | [스모크 테스트](../../e2e/bootstrap.spec.ts) | [실행 스크린샷](../testing/bootstrap.png) |
-| REQ-QA-007 | In Progress | [명세](../testing/strategy.md) | 0011 | [CI](../../.github/workflows/ci.yml) | [개발 기반 검증](../testing/bootstrap-results.md) |
-| REQ-OPS-001 | Implemented | [명세](../roadmap/progress.md) | 0011 / 0012 | [LICENSE](../../LICENSE) | [공개 저장소](https://github.com/Juseong-cmd/web-analytics-studio) |
+| REQ-QA-007 | Verified | [명세](../testing/strategy.md) | 0011 | [CI](../../.github/workflows/ci.yml) | [3개 OS 초기 CI](../testing/bootstrap-results.md) |
+| REQ-OPS-001 | Verified | [명세](../roadmap/progress.md) | 0011 / 0012 | [LICENSE](../../LICENSE) | [공개 저장소 및 라이선스 감지](https://github.com/Juseong-cmd/web-analytics-studio/blob/main/LICENSE) |
 | REQ-OPS-002 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [CI](../../.github/workflows/ci.yml) | [로컬 감사](../testing/bootstrap-results.md) |
 | REQ-OPS-003 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [마일스톤](https://github.com/Juseong-cmd/web-analytics-studio/milestones) | — |
 | REQ-OPS-004 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [기여 안내](../../CONTRIBUTING.md) | — |

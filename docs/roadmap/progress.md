@@ -21,3 +21,5 @@
 15개 후보 코드 검토, 우선 후보 PoC 및 3개 데이터 규모에서 DuckDB와 HTTP 성능을 측정했다. Graphic Walker 실행은 라이선스 불확실성 때문에 보류했다. [이슈 #2](https://github.com/Juseong-cmd/web-analytics-studio/issues/2) · [후보 비교](../benchmarking/candidates.md) · [실측 결과](../benchmarking/results.md)
 
 제품 인증·격리, 분석 엔진, 핵심 의미와 인터랙션은 승인 안건에 기록했다. [이슈 #3](https://github.com/Juseong-cmd/web-analytics-studio/issues/3) · [승인 안건](../adr/approval-phase-2.md)
+
+`main`은 생성 시점에 보호 규칙이 비활성화되어 있었다. 초기 CI가 확인한 필수 검사 이름을 향후 규칙에 연결할 수 있다. [초기 CI](https://github.com/Juseong-cmd/web-analytics-studio/actions/runs/48480762260)
