@@ -1,0 +1,2 @@
+duckdb==1.4.5
+perspective-python==5.12.0

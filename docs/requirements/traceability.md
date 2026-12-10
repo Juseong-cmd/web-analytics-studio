@@ -116,18 +116,18 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-ARCH-007 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
 | REQ-ARCH-008 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
 | REQ-ARCH-009 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
-| REQ-PERF-001 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
-| REQ-PERF-002 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
-| REQ-PERF-003 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
-| REQ-PERF-004 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
-| REQ-PERF-005 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
+| REQ-PERF-001 | Verified | [명세](../benchmarking/plan.md) | 0004 / 0011 | [DuckDB PoC](../../benchmarks/duckdb_poc.py) | [실측](../benchmarking/results.md) |
+| REQ-PERF-002 | Verified | [명세](../benchmarking/plan.md) | 0004 / 0011 | [DuckDB PoC](../../benchmarks/duckdb_poc.py) | [실측](../benchmarking/results.md) |
+| REQ-PERF-003 | Verified | [명세](../benchmarking/plan.md) | 0004 / 0011 | [HTTP PoC](../../benchmarks/duckdb_http_poc.py), [브라우저 PoC](../../benchmarks/browser/echarts.spec.mjs) | [실측](../benchmarking/results.md) |
+| REQ-PERF-004 | In Progress | [명세](../benchmarking/plan.md) | 0004 / 0011 | [HTTP 부하 PoC](../../benchmarks/duckdb_http_poc.py) | [동시 요청 및 연결 재사용](../benchmarking/results.md) |
+| REQ-PERF-005 | Verified | [명세](../benchmarking/plan.md) | 0004 / 0011 | [측정 코드](../../benchmarks/duckdb_poc.py) | [실측](../benchmarking/results.md) |
 | REQ-PERF-006 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
 | REQ-QA-001 | In Progress | [명세](../testing/strategy.md) | 0011 | [계약 테스트](../../backend/tests/test_health.py) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-QA-002 | Approved | [명세](../testing/strategy.md) | 0011 | — | — |
 | REQ-QA-003 | In Progress | [명세](../testing/strategy.md) | 0011 | [스모크 테스트](../../e2e/bootstrap.spec.ts) | [개발 기반 검증](../testing/bootstrap-results.md) |
-| REQ-QA-004 | Approved | [명세](../testing/strategy.md) | 0011 | — | — |
+| REQ-QA-004 | In Progress | [명세](../testing/strategy.md) | 0011 | [Golden PoC](../../benchmarks/test_duckdb_poc.py) | [정확성 결과](../benchmarking/results.md) |
 | REQ-QA-005 | Approved | [명세](../testing/strategy.md) | 0011 | — | — |
-| REQ-QA-006 | Approved | [명세](../testing/strategy.md) | 0011 | — | — |
+| REQ-QA-006 | In Progress | [명세](../testing/strategy.md) | 0011 | [스모크 테스트](../../e2e/bootstrap.spec.ts) | [실행 스크린샷](../testing/bootstrap.png) |
 | REQ-QA-007 | In Progress | [명세](../testing/strategy.md) | 0011 | [CI](../../.github/workflows/ci.yml) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-OPS-001 | Implemented | [명세](../roadmap/progress.md) | 0011 / 0012 | [LICENSE](../../LICENSE) | [공개 저장소](https://github.com/Juseong-cmd/web-analytics-studio) |
 | REQ-OPS-002 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [CI](../../.github/workflows/ci.yml) | [로컬 감사](../testing/bootstrap-results.md) |
@@ -135,7 +135,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-OPS-004 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [기여 안내](../../CONTRIBUTING.md) | — |
 | REQ-OPS-005 | Verified | [명세](../roadmap/progress.md) | 0011 / 0012 | [npm lock](../../frontend/package-lock.json), [Python lock](../../backend/requirements.txt) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-OPS-006 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [ADR](../adr/README.md), [추적 검사](../../scripts/check_requirements.py) | [개발 기반 검증](../testing/bootstrap-results.md) |
-| REQ-OPS-007 | Approved | [명세](../roadmap/progress.md) | 0011 / 0012 | — | — |
+| REQ-OPS-007 | Implemented | [명세](../roadmap/progress.md) | 0011 / 0012 | [후보 검토](../benchmarking/candidates.md) | [PoC 실측](../benchmarking/results.md) |
 | REQ-ADV-001 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
 | REQ-ADV-002 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
 | REQ-ADV-003 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
