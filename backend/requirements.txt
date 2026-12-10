@@ -8,51 +8,48 @@ anyio==4.16.0
     # via
     #   fastapi
     #   starlette
-cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+cffi==2.1.1
     # via cryptography
 click==8.5.1
     # via uvicorn
 cryptography==51.0.1
     # via pyjwt
-duckdb==1.4.5
-    # via -r backend/requirements.in
+duckdb==2.0.1
+    # via -r requirements.in
 fastapi==0.166.0
-    # via -r backend/requirements.in
+    # via -r requirements.in
 h11==0.16.0
     # via uvicorn
 idna==3.21
     # via anyio
 opentelemetry-api==1.46.1
     # via fastapi
-psycopg==3.3.10
-    # via -r backend/requirements.in
-psycopg-binary==3.3.10 ; implementation_name != 'pypy'
+psycopg[binary]==3.3.10
+    # via -r requirements.in
+psycopg-binary==3.3.10
     # via psycopg
-pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pycparser==3.12
     # via cffi
 pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5
     # via pydantic
-pyjwt==2.15.1
-    # via -r backend/requirements.in
+pyjwt[crypto]==2.15.1
+    # via
+    #   -r requirements.in
+    #   pyjwt
 starlette==1.10.0
     # via fastapi
 typing-extensions==4.16.0
     # via
-    #   anyio
     #   fastapi
     #   opentelemetry-api
-    #   psycopg
     #   pydantic
     #   pydantic-core
-    #   starlette
     #   typing-inspection
 typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
-tzdata==2026.6 ; sys_platform == 'win32'
-    # via psycopg
 uvicorn==0.56.0
-    # via -r backend/requirements.in
+    # via -r requirements.in
