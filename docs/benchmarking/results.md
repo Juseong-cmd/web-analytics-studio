@@ -16,7 +16,7 @@
 
 ## 로컬 HTTP
 
-FastAPI에 고정 QuerySpec을 실행하는 로컬 PoC 경로를 두고 작업별로 10회 실행했다. 연결당 read-only DuckDB 세션을 열었으며 클라이언트는 로컬 HTTP에서 직렬화된 JSON을 읽었다.
+FastAPI에 고정 쿼리를 실행하는 로컬 PoC 경로를 두고 작업별로 10회 실행했다. 연결당 read-only DuckDB 세션을 열었으며 클라이언트는 로컬 HTTP에서 직렬화된 JSON을 읽었다.
 
 | 행 수 | Group By (ms) | 범위 필터 (ms) | 선택 교차 필터 (ms) | Pivot (ms) | 4개 Group By 요청 전체 (ms) | Group By 응답 바이트 |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

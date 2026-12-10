@@ -25,7 +25,7 @@ def main():
         if not line.startswith("| REQ-"):
             continue
         identifier, status, _, _, _, evidence = (item.strip() for item in line.strip("|").split("|"))
-        if status not in STATUS or (status == "Verified" and evidence == "—"):
+        if status not in STATUS or (status == "Verified" and evidence in {"", "—"}):
             raise SystemExit(f"Invalid traceability entry: {identifier}")
     print(f"{len(trace_ids)} requirements tracked")
 

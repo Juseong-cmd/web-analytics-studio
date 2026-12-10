@@ -95,3 +95,25 @@
 ## 의존성과 네트워크
 
 서버 DuckDB PoC는 알려진 확장의 자동 설치 및 자동 로딩을 끈 로컬 파일 구성이다. ECharts PoC는 Vite 로컬 서버에서 패키지를 제공한다. Mosaic PoC는 SQL Predicate 구성만 실행하며 원격 Connector는 사용하지 않는다. Perspective PoC는 로컬 Python Table과 View로 실행했다. 그 밖의 후보는 소스 수준 검토이며 외부 요청 정책, 하위 의존성 전체 감사, 브라우저 및 서버 지원 범위는 후보 채택 전 별도로 확인한다.
+
+## 대표 테스트와 패키지 경계
+
+아래 테스트는 소스 수준에서 확인했다. 이 저장소에서 실행한 테스트 증거는 [PoC 결과](results.md)에 기록했다.
+
+| 후보 | 대표 테스트 | 패키지 경계 |
+| --- | --- | --- |
+| graphic-walker | [workflow.conformance.test.ts](https://github.com/Kanaries/graphic-walker/blob/d1b03860e863681c22b7f65dab887d7b8393ac4a/packages/computation-conformance/src/workflow.conformance.test.ts) | React peer, MobX 및 차트 의존성 [패키지 선언](https://github.com/Kanaries/graphic-walker/blob/d1b03860e863681c22b7f65dab887d7b8393ac4a/packages/graphic-walker/package.json) |
+| pygwalker | [test_data_parsers.py](https://github.com/Kanaries/pygwalker/blob/6afdc4557135649825c25e79443e1113c68aca02/tests/test_data_parsers.py) | Python 런타임·데이터 프레임 통합과 웹 UI 연동 [패키지 선언](https://github.com/Kanaries/pygwalker/blob/6afdc4557135649825c25e79443e1113c68aca02/pyproject.toml) |
+| perspective | [view_config.spec.js](https://github.com/perspective-dev/perspective/blob/d6fd124e595d655344a57f3667a31a17908ec636/rust/perspective-js/test/js/view_config.spec.js) | Rust workspace와 JS 패키지 [패키지 선언](https://github.com/perspective-dev/perspective/blob/d6fd124e595d655344a57f3667a31a17908ec636/Cargo.toml) |
+| mosaic | [selection.test.ts](https://github.com/uwdata/mosaic/blob/e5ad6047ca452af5b5215545d4731455e5a33d8a/packages/mosaic/core/test/selection.test.ts) | DuckDB-Wasm, Mosaic SQL 계층 [패키지 선언](https://github.com/uwdata/mosaic/blob/e5ad6047ca452af5b5215545d4731455e5a33d8a/packages/mosaic/core/package.json) |
+| superset | [test_query_context_factory.py](https://github.com/apache/superset/blob/cc5d2ef2cb43d35f5ef35d5f815445b9fa0cf191/tests/unit_tests/common/test_query_context_factory.py) | Python 데이터베이스 드라이버와 서버 런타임 [패키지 선언](https://github.com/apache/superset/blob/cc5d2ef2cb43d35f5ef35d5f815445b9fa0cf191/pyproject.toml) |
+| metabase | [api_test.clj](https://github.com/metabase/metabase/blob/6e51bb09bef8268e18a9a14c72cae9f35d07a1d8/test/metabase/query_processor/api_test.clj) | Clojure 서버 및 React 프런트엔드 [패키지 선언](https://github.com/metabase/metabase/blob/6e51bb09bef8268e18a9a14c72cae9f35d07a1d8/deps.edn) |
+| echarts | [BrushController.test.ts](https://github.com/apache/echarts/blob/148c42448612ed24bb2b03d467ec8653df2a1011/test/ut/spec/component/helper/BrushController.test.ts) | ZRender 렌더링 계층 [패키지 선언](https://github.com/apache/echarts/blob/148c42448612ed24bb2b03d467ec8653df2a1011/package.json) |
+| vega-lite | [selectioncompat.test.ts](https://github.com/vega/vega-lite/blob/3b5f5d4c3f084420d8abbbfc7a8dd5bdbf7b1adc/test/normalize/selectioncompat.test.ts) | Vega 컴파일·렌더링 의존성 [패키지 선언](https://github.com/vega/vega-lite/blob/3b5f5d4c3f084420d8abbbfc7a8dd5bdbf7b1adc/package.json) |
+| duckdb | [test_pivot.test](https://github.com/duckdb/duckdb/blob/b9101fd1e4708907fb1d26cdc6c8602cb6101947/test/sql/pivot/test_pivot.test) | C++ 빌드 및 엔진 확장 경계 |
+| duckdb-wasm | [batch_stream_async.test.ts](https://github.com/duckdb/duckdb-wasm/blob/fcfa769524c0afcd45fa126cae637b6d1a81e548/packages/duckdb-wasm/test/batch_stream_async.test.ts) | Rust 및 웹 모듈의 WASM 패키지 계층 [패키지 선언](https://github.com/duckdb/duckdb-wasm/blob/fcfa769524c0afcd45fa126cae637b6d1a81e548/packages/duckdb-wasm/package.json) |
+| polars | [test_group_by.py](https://github.com/pola-rs/polars/blob/1fe9e053c8196e74550c0e9205d0db0d75109916/py-polars/tests/benchmark/test_group_by.py) | Rust workspace와 선택적 언어 바인딩 [패키지 선언](https://github.com/pola-rs/polars/blob/1fe9e053c8196e74550c0e9205d0db0d75109916/Cargo.toml) |
+| sqlglot | [test_parser.py](https://github.com/tobymao/sqlglot/blob/31d74693135bee05f66b94f8b3dbaad265bffc19/tests/test_parser.py) | Python 패키지와 선택적 실행·파서 의존성 [패키지 선언](https://github.com/tobymao/sqlglot/blob/31d74693135bee05f66b94f8b3dbaad265bffc19/pyproject.toml) |
+| ag-grid | [pivot-column-sort.test.ts](https://github.com/ag-grid/ag-grid/blob/76d2dae3533e71871b5254e46b41d92e6437ec3f/testing/behavioural/src/sorting/pivot-column-sort.test.ts) | Community 그리드 패키지 및 독립 Enterprise 패키지 [패키지 선언](https://github.com/ag-grid/ag-grid/blob/76d2dae3533e71871b5254e46b41d92e6437ec3f/packages/ag-grid-community/package.json) |
+| react-grid-layout | [collision.golden-test.ts](https://github.com/react-grid-layout/react-grid-layout/blob/0952c56b4f2ece0fb788caccbf2db281d541664f/test/golden/cases/collision.golden-test.ts) | React peer 및 Drag/Resize 관련 의존성 [패키지 선언](https://github.com/react-grid-layout/react-grid-layout/blob/0952c56b4f2ece0fb788caccbf2db281d541664f/package.json) |
+| monaco-editor | [custom-worker.js](https://github.com/microsoft/monaco-editor/blob/e9e9150579fa9c3681559eb8370e8df10d9f01b3/test/manual/typescript/custom-worker.js) | 언어 서비스 Worker 및 에디터 배포 구성 [패키지 선언](https://github.com/microsoft/monaco-editor/blob/e9e9150579fa9c3681559eb8370e8df10d9f01b3/package.json) |
