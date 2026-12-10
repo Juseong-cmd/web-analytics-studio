@@ -1,5 +1,5 @@
 fastapi==0.166.0
 uvicorn==0.56.0
-duckdb==1.4.5
+duckdb==2.0.1
 PyJWT[crypto]==2.15.1
 psycopg[binary]==3.3.10
