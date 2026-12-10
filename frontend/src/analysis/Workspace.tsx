@@ -51,7 +51,7 @@ export function Workspace({ demo }: { demo: boolean }) {
       {!error && !datasets.length && (!demo || token) && <p role="status">
         {loaded ? "No datasets available." : "Loading datasets…"}
       </p>}
-      {loaded && !datasets.length && capabilities?.uploads && <label>Upload first dataset
+      {loaded && !datasets.length && capabilities?.uploads && !capabilities.documents && <label>Upload first dataset
         <input type="file" accept=".csv,.tsv,.parquet" onChange={(event) => {
           const file = event.target.files?.[0];
           if (!file) return;
@@ -60,7 +60,7 @@ export function Workspace({ demo }: { demo: boolean }) {
             .catch((failure: Error) => setError(failure.message));
         }} />
       </label>}
-      {datasets.length > 0 && capabilities && <AnalysisEditor datasets={datasets} token={token} capabilities={capabilities}
+      {loaded && capabilities && (datasets.length > 0 || capabilities.documents) && <AnalysisEditor datasets={datasets} token={token} capabilities={capabilities}
         onUpload={(dataset) => setDatasets((items) => items.some((item) => item.id === dataset.id) ? items : [...items, dataset])} />}
     </main>
   );

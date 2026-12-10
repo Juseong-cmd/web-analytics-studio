@@ -139,18 +139,18 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-OPS-005 | Verified | [명세](../roadmap/progress.md) | 0011 / 0012 | [npm lock](../../frontend/package-lock.json), [Python lock](../../backend/requirements.txt) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-OPS-006 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [ADR](../adr/README.md), [추적 검사](../../scripts/check_requirements.py) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-OPS-007 | Implemented | [명세](../roadmap/progress.md) | 0011 / 0012 | [후보 검토](../benchmarking/candidates.md) | [PoC 실측](../benchmarking/results.md) |
-| REQ-ADV-001 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-002 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-003 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-004 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-005 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-006 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-007 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-008 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-009 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
+| REQ-ADV-001 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-002 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-003 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../frontend/src/analysis/ExpressionEditor.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-004 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../frontend/src/analysis/ExpressionEditor.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-005 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-006 | Implemented | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-007 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-008 | Implemented | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-009 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-010 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-011 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-ADV-012 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
+| REQ-ADV-012 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-013 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-014 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-015 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
@@ -159,12 +159,12 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-ADV-018 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-019 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-020 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../frontend/src/analysis/DataCanvas.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-ADV-021 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-022 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-023 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-024 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-025 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
-| REQ-ADV-026 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
+| REQ-ADV-021 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-022 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-023 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-024 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-025 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-026 | Implemented | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-027 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PLAT-001 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-002 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
@@ -173,10 +173,10 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PLAT-005 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-006 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-007 | Verified | [명세](../roadmap/progress.md) | 0001 / 0013 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-PLAT-008 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+| REQ-PLAT-008 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-009 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
-| REQ-PLAT-010 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
-| REQ-PLAT-011 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+| REQ-PLAT-010 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-PLAT-011 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-012 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-013 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-014 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |

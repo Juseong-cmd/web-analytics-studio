@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { defaultDisplay, displayCell, getResults, type Aggregation, type Cell, type ChartKind, type Column, type Filter, type Visualization } from "./api";
+import { ExpressionEditor } from "./ExpressionEditor";
+import { calculatedColumns, twoDimensions, defaultDisplay, displayCell, getResults, type Aggregation, type Calculation, type Cell, type ChartKind, type Column, type Filter, type Visualization } from "./api";
 
 const AGGREGATIONS: { value: Aggregation; label: string }[] = [
   { value: "count_rows", label: "Count rows" }, { value: "sum", label: "Sum" },
@@ -12,11 +13,14 @@ const CHARTS: { value: ChartKind; label: string }[] = [
   { value: "bar", label: "Bar" }, { value: "stacked", label: "Stacked bar" },
   { value: "line", label: "Line" }, { value: "scatter", label: "Scatter" },
   { value: "pie", label: "Pie" }, { value: "donut", label: "Donut" }, { value: "kpi", label: "KPI" },
+  { value: "histogram", label: "Histogram" }, { value: "boxplot", label: "Box plot" },
+  { value: "heatmap", label: "Heatmap" }, { value: "treemap", label: "Treemap" }, { value: "trellis", label: "Trellis" },
+  { value: "combo", label: "Combination chart" },
   { value: "table", label: "Aggregate table" }, { value: "rows", label: "Data table" }, { value: "pivot", label: "Cross table" },
 ];
 
-function FilterEditor({ columns, value, token, datasetId, onChange, onDelete }: {
-  columns: Column[]; value?: Filter; token: string; datasetId: string;
+function FilterEditor({ columns, value, token, datasetId, calculations, documentId, onChange, onDelete }: {
+  columns: Column[]; value?: Filter; token: string; datasetId: string; calculations?: Calculation[]; documentId?: string;
   onChange: (filter: Filter | null) => void; onDelete: () => void;
 }) {
   const [field, setField] = useState(value?.column ?? "");
@@ -27,12 +31,13 @@ function FilterEditor({ columns, value, token, datasetId, onChange, onDelete }: 
   const [filterError, setFilterError] = useState("");
   const column = columns.find((item) => item.id === field);
 
+  const calculationKey = JSON.stringify(calculations);
   useEffect(() => {
     if (operator !== "in" || !field) return;
     const controller = new AbortController();
     getResults(token, controller.signal, {
-      dataset_id: datasetId, group_by: field, aggregation: "count_rows", measure: null, filters: [], limit: 50,
-    }).then((result) => {
+      dataset_id: datasetId, group_by: field, aggregation: "count_rows", measure: null, filters: [], limit: 50, calculations,
+    }, documentId).then((result) => {
       if (!controller.signal.aborted) {
         setChoices(result.rows.flatMap((row) => row.group === null ? [] : [row.group]));
         if (result.truncated) setFilterError("Only the first 50 categories are shown. Use a search filter for other values.");
@@ -41,7 +46,7 @@ function FilterEditor({ columns, value, token, datasetId, onChange, onDelete }: 
       if (!controller.signal.aborted) setFilterError("Category choices are unavailable. Use a typed filter.");
     });
     return () => controller.abort();
-  }, [datasetId, field, operator, token]);
+  }, [datasetId, field, operator, token, calculationKey, documentId]);
 
   function update(name: string, op: Filter["operator"], text: string) {
     setField(name);
@@ -109,8 +114,8 @@ function FilterEditor({ columns, value, token, datasetId, onChange, onDelete }: 
 
 const slot = (value: Filter | null) => ({ id: crypto.randomUUID(), value });
 
-export function FilterProperties({ columns, chart, token, change }: {
-  columns: Column[]; chart: Visualization; token: string; change: (chart: Visualization) => void;
+export function FilterProperties({ columns, chart, token, documentId, change }: {
+  columns: Column[]; chart: Visualization; token: string; documentId?: string; change: (chart: Visualization) => void;
 }) {
   const query = chart.query;
   const [filterSlots, setFilterSlots] = useState(() => (query.filters.length ? query.filters : [null]).map(slot));
@@ -124,7 +129,7 @@ export function FilterProperties({ columns, chart, token, change }: {
   return <div className="filter-panel">
     <h2>Filters</h2>
     {filterSlots.map(({ value, id }) => <FilterEditor key={id} columns={columns} value={value ?? undefined}
-        token={token} datasetId={query.dataset_id}
+        token={token} datasetId={query.dataset_id} calculations={query.calculations} documentId={documentId}
         onChange={(next) => filtered(filterSlots.map((item) => item.id === id ? { ...item, value: next } : item))}
         onDelete={() => filtered(filterSlots.filter((item) => item.id !== id))} />)}
     <button type="button" disabled={filterSlots.length >= 16} onClick={() => setFilterSlots([...filterSlots, slot(null)])}>Add filter</button>
@@ -132,10 +137,12 @@ export function FilterProperties({ columns, chart, token, change }: {
   </div>;
 }
 
-export function QueryProperties({ columns, chart, change, run }: {
-  columns: Column[]; chart: Visualization; change: (chart: Visualization) => void; run: () => void;
+export function QueryProperties({ columns: source, chart, token, change, run }: {
+  columns: Column[]; token: string; chart: Visualization; change: (chart: Visualization) => void; run: () => void;
 }) {
   const query = chart.query;
+  const columns = calculatedColumns(source, query);
+  const numericColumns = columns.filter((column) => ["number", "integer"].includes(column.kind));
 
   function changeAggregation(aggregation: Aggregation) {
     const numeric = aggregation === "sum" || aggregation === "avg";
@@ -147,16 +154,21 @@ export function QueryProperties({ columns, chart, change, run }: {
   }
 
   function changeKind(kind: ChartKind) {
-    if (kind === "pivot" || kind === "stacked") {
-      const group = query.group_by ?? columns[0]?.id;
-      const split = columns.find((item) => item.id !== group)?.id;
-      if (group && split) change({ ...chart, kind, query: { ...query, group_by: group, split_by: split, shape_by: null, size_by: null } });
-    } else {
-      change({ ...chart, kind, query: { ...query, split_by: null, shape_by: null, size_by: null } });
-    }
+    const distribution = kind === "histogram" || kind === "boxplot" ? kind : null;
+    const group = kind === "histogram" ? null : query.group_by ??
+      (twoDimensions(kind) || ["combo", "treemap"].includes(kind) ? columns[0]?.id ?? null : null);
+    const split = twoDimensions(kind) ? columns.find((column) => column.id !== group)?.id ?? null : null;
+    const fallback = numericColumns[0]?.id;
+    const measure = distribution ? numericColumns.find((column) => column.id === query.measure)?.id ?? fallback : query.measure;
+    change({ ...chart, kind, drill: null, query: { ...query, group_by: group, split_by: split, shape_by: null, size_by: null,
+      pivot_totals: kind === "pivot" ? query.pivot_totals ?? false : false,
+      distribution, measure: measure ?? null, aggregation: distribution ? "sum" : query.aggregation,
+      expression: distribution || kind === "rows" ? null : query.expression,
+      comparison_measure: kind === "combo" ? numericColumns.find((column) => column.id !== measure)?.id ?? fallback ?? null : null } });
   }
 
-  const multipleGroups = chart.kind === "pivot" || chart.kind === "stacked";
+  const multipleGroups = twoDimensions(chart.kind);
+  const groupRequired = multipleGroups || chart.kind === "combo";
   const colorAvailable = ["bar", "line", "scatter"].includes(chart.kind);
   const display = chart.display ?? defaultDisplay;
 
@@ -173,10 +185,10 @@ export function QueryProperties({ columns, chart, change, run }: {
       <label>Visualization type
         <select value={chart.kind} onChange={(event) => changeKind(event.target.value as ChartKind)}>
           {CHARTS.map(({ value, label }) => <option key={value} value={value}
-            disabled={columns.length < 2 && (value === "pivot" || value === "stacked")}>{label}</option>)}
+            disabled={columns.length < 2 && twoDimensions(value) || !numericColumns.length && ["histogram", "boxplot", "combo"].includes(value)}>{label}</option>)}
         </select>
       </label>
-      <label>Group by
+      {chart.kind !== "histogram" && <label>Group by
         <select value={query.group_by ?? ""} onChange={(event) => {
           const group = event.target.value || null;
           const split = !group ? null : group === query.split_by
@@ -185,10 +197,10 @@ export function QueryProperties({ columns, chart, change, run }: {
           change({ ...chart, drill: null, query: { ...query, group_by: group, split_by: split,
             shape_by: !group || group === query.shape_by ? null : query.shape_by } });
         }}>
-          {!multipleGroups && <option value="">Entire dataset</option>}
+          {!groupRequired && <option value="">Entire dataset</option>}
           {columns.map((column) => <option key={column.id}>{column.id}</option>)}
         </select>
-      </label>
+      </label>}
       {multipleGroups && <label>Split by
         <select value={query.split_by ?? ""} onChange={(event) =>
           change({ ...chart, drill: chart.drill?.next_column === event.target.value ? null : chart.drill,
@@ -206,7 +218,7 @@ export function QueryProperties({ columns, chart, change, run }: {
             <option key={column.id}>{column.id}</option>)}
         </select>
       </label>}
-      {query.group_by && chart.kind !== "rows" && <label>Drill-down column
+      {query.group_by && chart.kind !== "rows" && !query.distribution && <label>Drill-down column
         <select value={chart.drill?.next_column ?? ""} onChange={(event) => {
           const next = event.target.value;
           change({ ...chart, drill: next ? { next_column: next, active: false, group: null } : null });
@@ -233,28 +245,43 @@ export function QueryProperties({ columns, chart, change, run }: {
             .map((column) => <option key={column.id}>{column.id}</option>)}
         </select></label>}
       </>}
-      <label>Sorting
+      {!query.distribution && <label>Sorting
         <select value={query.sort ?? "group_asc"} onChange={(event) =>
           change({ ...chart, query: { ...query, sort: event.target.value as NonNullable<typeof query.sort> } })}>
           <option value="group_asc">Group ascending</option><option value="group_desc">Group descending</option>
           <option value="value_asc">Value ascending</option><option value="value_desc">Value descending</option>
         </select>
-      </label>
-      <label>Aggregation
+      </label>}
+      {!query.distribution && !query.expression && <label>Aggregation
         <select value={query.aggregation} onChange={(event) => changeAggregation(event.target.value as Aggregation)}>
           {AGGREGATIONS.map((item) => <option key={item.value} value={item.value}
             disabled={["sum", "avg"].includes(item.value) && !columns.some((column) => ["integer", "number"].includes(column.kind))}>
             {item.label}
           </option>)}
         </select>
-      </label>
-      {query.aggregation !== "count_rows" && <label>Measure
+      </label>}
+      {!query.expression && query.aggregation !== "count_rows" && <label>Measure
         <select value={query.measure ?? ""} onChange={(event) =>
           change({ ...chart, query: { ...query, measure: event.target.value } })}>
           {columns.filter((column) => !["sum", "avg"].includes(query.aggregation)
             || ["integer", "number"].includes(column.kind)).map((column) => <option key={column.id}>{column.id}</option>)}
         </select>
       </label>}
+      {chart.kind === "pivot" && <label><input type="checkbox" checked={query.pivot_totals ?? false} onChange={(event) =>
+        change({ ...chart, query: { ...query, pivot_totals: event.target.checked } })} /> Show pivot totals</label>}
+      {chart.kind === "combo" && <label>Comparison measure (sum)
+        <select value={query.comparison_measure ?? ""} onChange={(event) =>
+          change({ ...chart, query: { ...query, comparison_measure: event.target.value } })}>
+          {numericColumns.map((column) => <option key={column.id}>{column.id}</option>)}
+        </select>
+      </label>}
+      {chart.kind === "histogram" && <label>Histogram bins
+        <select value={query.bins ?? 10} onChange={(event) =>
+          change({ ...chart, query: { ...query, bins: Number(event.target.value) } })}>
+          {Array.from({ length: 39 }, (_, index) => <option key={index + 2}>{index + 2}</option>)}
+        </select>
+      </label>}
+      <ExpressionEditor key={chart.kind} columns={source} chart={chart} token={token} change={change} />
       <details>
         <summary>Chart display</summary>
         <label><input type="checkbox" checked={display.legend} onChange={(event) =>
@@ -265,6 +292,8 @@ export function QueryProperties({ columns, chart, change, run }: {
           change({ ...chart, display: { ...display, null_display: event.target.value as "label" | "blank" } })}>
           <option value="label">Show Null</option><option value="blank">Blank</option>
         </select></label>
+        <label>Highlight values at or above<input type="number" step="any" value={chart.emphasis_threshold ?? ""}
+          onChange={(event) => change({ ...chart, emphasis_threshold: event.target.value === "" ? null : Number(event.target.value) })} /></label>
         <label>Value axis scale<select value={display.scale} onChange={(event) => {
           const scale = event.target.value as "linear" | "log";
           change({ ...chart, display: { ...display, scale, minimum: null, maximum: null } });

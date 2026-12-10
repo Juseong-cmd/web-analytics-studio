@@ -126,4 +126,5 @@ class QueryService:
     @staticmethod
     def _reply(result: QueryResult, cache) -> QueryResponse:
         logger.info("analysis_query_cache=%s", cache)
-        return QueryResponse(rows=result.rows, truncated=result.truncated, cache=cache)
+        reply = QueryResponse(rows=result.rows, truncated=result.truncated, cache=cache)
+        return reply.model_copy(update={"totals": result.totals}) if result.totals is not None else reply

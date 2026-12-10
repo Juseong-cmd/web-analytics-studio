@@ -27,6 +27,18 @@ def json_cell(value):
 
 
 def format_rows(records, limit: int, query: QuerySpec | None = None) -> QueryResult:
+    totals = None
+    if query and query.pivot_totals:
+        scopes = {0: [], 1: [], 2: [], 3: []}
+        for *values, scope in records:
+            scopes[scope].append(values)
+        plain = query.model_copy(update={"pivot_totals": False})
+        columns = format_rows(scopes[1], query.limit, plain)
+        row_totals = format_rows(scopes[2], query.limit, plain)
+        grand = format_rows(scopes[3], 1, plain)
+        totals = {"columns": columns.rows, "rows": row_totals.rows, "grand": next(iter(grand.rows), None),
+                  "truncated": columns.truncated or row_totals.truncated}
+        records, limit = scopes[0], query.limit
     rows = []
     for record in records[:limit]:
         group, *values = record
@@ -39,12 +51,20 @@ def format_rows(records, limit: int, query: QuerySpec | None = None) -> QueryRes
         value, count = next(iterator), next(iterator)
         if query and query.size_by:
             extra["size"] = json_cell(next(iterator))
+        if query and query.comparison_measure:
+            extra["comparison"] = json_cell(next(iterator))
+        if query and query.distribution == "histogram":
+            extra["upper"] = next(iterator)
+        if query and query.distribution == "boxplot":
+            extra["box"] = [float(next(iterator)) for _ in range(5)]
+            extra["outliers"] = int(next(iterator))
         rows.append(ResultRow(group=json_cell(group), value=json_cell(value), row_count=count, **extra))
-    return QueryResult(rows=rows, truncated=len(records) > limit)
+    result = QueryResult(rows=rows, truncated=len(records) > limit)
+    return QueryResult(rows=rows, truncated=result.truncated, totals=totals) if totals is not None else result
 
 
-def format_source_rows(records, grant, limit):
-    columns = [column.id for column in grant.summary.columns]
+def format_source_rows(records, grant, limit, calculations):
+    columns = [column.id for column in grant.summary.columns] + [item.name for item in calculations]
     rows = []
     for row_id, *values in records[:limit]:
         if type(row_id) is not int or not 1 <= row_id <= _JS_SAFE_INTEGER:
@@ -63,7 +83,7 @@ class DuckDBEngine:
 
     def rows(self, request, grant):
         plan = build_rows(request, grant, quote=duckdb_identifier)
-        return format_source_rows(self._fetch(plan, grant), grant, plan.limit)
+        return format_source_rows(self._fetch(plan, grant), grant, plan.limit, request.query.calculations)
 
     def _fetch(self, plan, grant):
         with closing(self._connect()) as connection:
@@ -88,7 +108,7 @@ class ImpalaEngine:
 
     def rows(self, request, grant):
         plan = build_rows(request, grant)
-        return format_source_rows(self._fetch(plan), grant, plan.limit)
+        return format_source_rows(self._fetch(plan), grant, plan.limit, request.query.calculations)
 
     def _fetch(self, plan):
         started = perf_counter()

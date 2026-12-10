@@ -277,7 +277,7 @@ test("replaces a visual source and applies an immutable column conversion", asyn
   await page.getByRole("button", { name: "Convert column" }).click();
   await expect(source).not.toHaveValue(before);
   await expect(page.getByRole("row", { name: /A 2 2/ })).toBeVisible();
-  await expect(page.getByLabel("Measure")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Measure", exact: true })).toHaveCount(0);
 });
 
 test("encodes scatter size and shape against the selected measurements", async ({ page }) => {

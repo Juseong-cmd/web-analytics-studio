@@ -2,6 +2,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from .distributions import boxplot, histogram
+from .expressions import Compiler, ExpressionError
 from .models import DatasetGrant, FilterSpec, Kind, QuerySpec, RowQuery
 
 _IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,63}")
@@ -46,6 +48,21 @@ def filter_value(kind: Kind, spec: FilterSpec):
     return value
 
 
+def calculated_fields(calculations, columns, quote, row_id=None):
+    physical = dict(columns)
+    reserved = {name.casefold() for name in (*columns, row_id or "")}
+    compiler = Compiler(physical, quote)
+    for item in calculations:
+        folded = item.name.casefold()
+        if folded in reserved:
+            raise ExpressionError("Calculated column name conflicts with a source field")
+        output, _ = compiler.compile(item.formula)
+        if item.kind is not None and item.kind != output.kind:
+            raise ExpressionError("Calculated column type changed")
+        reserved.add(folded)
+        yield item, output
+
+
 class QuerySource:
     def __init__(self, query, grant, quote, enforce_required_filter=True):
         self.columns = {column.id: column.kind for column in grant.summary.columns}
@@ -53,6 +70,23 @@ class QuerySource:
         self.table = ".".join(quote(part) for part in grant.table)
         self.predicates = []
         self.parameters = []
+        self.source_parameters = []
+        self.cte = ""
+        if query.calculations:
+            names = list(self.columns)
+            if grant.row_id and grant.row_id not in self.columns:
+                names.append(grant.row_id)
+            fields = [quote(name) for name in names]
+            try:
+                calculated = list(calculated_fields(query.calculations, self.columns, quote, grant.row_id))
+            except ExpressionError as error:
+                raise InvalidQuery(str(error)) from None
+            for item, output in calculated:
+                self.columns[item.name] = output.kind
+                fields.append(f"{output.sql} AS {quote(item.name)}")
+                self.source_parameters.extend(output.parameters)
+            self.cte = f"{quote('__was_calculated_source')} AS (SELECT {', '.join(fields)} FROM {self.table})"
+            self.table = quote("__was_calculated_source")
         if enforce_required_filter and grant.required_filter and not any(
             f.column == grant.required_filter and f.operator != "is_null" for f in query.filters
         ):
@@ -96,6 +130,12 @@ class QuerySource:
         self.parameters.append(filter_value(kind, spec))
         self.predicates.append(f"{field} {_OPERATOR[spec.operator]} {placeholder}")
 
+    def with_clause(self):
+        return f"WITH {self.cte}, " if self.cte else "WITH "
+
+    def prefix(self):
+        return f"WITH {self.cte} " if self.cte else ""
+
     def where(self):
         return " WHERE " + " AND ".join(self.predicates) if self.predicates else ""
 
@@ -105,7 +145,28 @@ def build_plan(query: QuerySpec, grant: DatasetGrant, *, quote=identifier,
     source = QuerySource(query, grant, quote, enforce_required_filter)
     column = source.column
 
-    if query.aggregation == "count_rows":
+    if query.pivot_totals and (not (query.group_by and query.split_by) or query.distribution or query.shape_by or
+                               query.size_by or query.comparison_measure):
+        raise InvalidQuery("Pivot totals require exactly two group columns")
+    if query.distribution:
+        if query.expression or query.comparison_measure or query.split_by or query.shape_by or query.size_by:
+            raise InvalidQuery("Distribution charts require one source measure")
+        if not query.measure or query.measure not in source.columns or source.columns[query.measure] not in {"integer", "number"}:
+            raise InvalidQuery("Distribution charts require a numeric measure")
+        body = histogram(source, query) if query.distribution == "histogram" else boxplot(source, query)
+        return QueryPlan(body, tuple(source.source_parameters + source.parameters), query.limit)
+
+    measure_parameters = ()
+    window = None
+    if query.expression:
+        try:
+            compiled, window = Compiler(source.columns, quote).compile(query.expression, grouped=True)
+        except ExpressionError as error:
+            raise InvalidQuery(str(error)) from None
+        measure, measure_parameters = compiled.sql, compiled.parameters
+        if window and (not query.group_by or query.split_by or query.shape_by or query.size_by or query.comparison_measure):
+            raise InvalidQuery("Moving average requires a single group axis")
+    elif query.aggregation == "count_rows":
         measure = "COUNT(*)"
     else:
         field = column(query.measure)
@@ -128,7 +189,35 @@ def build_plan(query: QuerySpec, grant: DatasetGrant, *, quote=identifier,
         if source.columns[query.size_by] not in {"integer", "number"}:
             raise InvalidQuery("Size requires a numeric column")
         fields.append(f"SUM({size}) AS size_value")
+    if query.comparison_measure:
+        field = column(query.comparison_measure)
+        if source.columns[query.comparison_measure] not in {"integer", "number"}:
+            raise InvalidQuery("Comparison requires a numeric measure")
+        if query.split_by or query.shape_by:
+            raise InvalidQuery("Comparison requires one group axis")
+        fields.append(f"SUM({field}) AS comparison_value")
     sql = f"SELECT {', '.join(fields)} FROM {source.table}{source.where()}"
+    if window:
+        sql += f" GROUP BY {group}"
+        sql = (f"{source.with_clause()} grouped_values AS ({sql}) "
+               "SELECT group_key, AVG(measure_value) OVER (ORDER BY group_key NULLS LAST "
+               f"ROWS BETWEEN {window - 1} PRECEDING AND CURRENT ROW) AS measure_value, row_count "
+               f"FROM grouped_values ORDER BY group_key NULLS LAST LIMIT {query.limit + 1}")
+        return QueryPlan(sql, (*source.source_parameters, *measure_parameters, *source.parameters), query.limit)
+    if query.pivot_totals:
+        split = dimensions[1]
+        scope = f"GROUPING({group}) + 2 * GROUPING({split})"
+        fields.append(f"{scope} AS total_scope")
+        grouped = (f"SELECT {', '.join(fields)} FROM {source.table}{source.where()}"
+                   f" GROUP BY GROUPING SETS (({group}, {split}), ({group}), ({split}), ())")
+        sort = "measure_value" if query.sort.startswith("value_") else "group_key"
+        direction = "DESC" if query.sort.endswith("_desc") else "ASC"
+        sql = (f"{source.with_clause()} pivot_values AS ({grouped}), ranked_pivot AS ("
+               f"SELECT *, ROW_NUMBER() OVER (PARTITION BY total_scope ORDER BY {sort} {direction} NULLS LAST, "
+               "group_key NULLS LAST, split_key NULLS LAST) AS rank_in_scope FROM pivot_values) "
+               "SELECT group_key, split_key, measure_value, row_count, total_scope FROM ranked_pivot "
+               f"WHERE rank_in_scope <= {query.limit + 1} ORDER BY total_scope, rank_in_scope")
+        return QueryPlan(sql, (*source.source_parameters, *measure_parameters, *source.parameters), 4 * (query.limit + 1))
     if query.group_by:
         sort_column = "measure_value" if query.sort.startswith("value_") else group
         direction = "DESC" if query.sort.endswith("_desc") else "ASC"
@@ -136,7 +225,7 @@ def build_plan(query: QuerySpec, grant: DatasetGrant, *, quote=identifier,
         order.extend(f"{dimension} NULLS LAST" for dimension in dimensions if dimension != sort_column)
         sql += f" GROUP BY {', '.join(dimensions)} ORDER BY {', '.join(order)}"
     sql += f" LIMIT {query.limit + 1}"
-    return QueryPlan(sql, tuple(source.parameters), query.limit)
+    return QueryPlan(source.prefix() + sql, (*source.source_parameters, *measure_parameters, *source.parameters), query.limit)
 
 
 def duckdb_identifier(name: str) -> str:
@@ -166,10 +255,10 @@ def build_rows(request: RowQuery, grant: DatasetGrant, *, quote=identifier) -> Q
                 kind = source.columns.get(name)
                 value = group_value(kind, value)
                 source.filter(FilterSpec(column=name, operator="is_null" if value is None else "eq", value=value))
-    fields = [quote(grant.row_id), *(source.column(c.id) for c in grant.summary.columns)]
+    fields = [quote(grant.row_id), *(source.column(name) for name in source.columns)]
     row_id = quote(grant.row_id)
     sql = f"SELECT {', '.join(fields)} FROM {source.table}{source.where()} ORDER BY {row_id}"
     sql += f" LIMIT {request.limit + 1}"
     if request.offset:
         sql += f" OFFSET {request.offset}"
-    return QueryPlan(sql, tuple(source.parameters), request.limit)
+    return QueryPlan(source.prefix() + sql, tuple(source.source_parameters + source.parameters), request.limit)

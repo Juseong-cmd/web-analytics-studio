@@ -1,16 +1,18 @@
 """Web Analytics Studio HTTP entry point."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from .document_routes import add_document_routes
+from .document_routes import add_document_routes, document_errors
 from .documents import AnalysisSpec
 from .identity import DenyIdentity, IdentityError, IdentityVerifier
-from .query.models import DatasetSummary, Principal, QueryResponse, QuerySpec, RowQuery, RowResult
-from .query.planner import InvalidQuery
+from .query.expressions import AGGREGATES, FUNCTIONS, Compiler, ExpressionError
+from .query.models import ExpressionAdvice, ExpressionCheck, DatasetSummary, Principal, QueryResponse, QuerySpec, RowQuery, RowResult
+from .query.planner import InvalidQuery, calculated_fields, identifier
 from .query.service import QueryService, QueryUnavailable
 from .request_limits import LimitJsonRequests
 
@@ -61,11 +63,42 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
         response.headers["Cache-Control"] = "no-store"
         return [grant.summary for grant in catalog(principal).values()]
 
+    @app.post("/api/v1/expressions/check", operation_id="checkExpression")
+    def check_expression(spec: ExpressionCheck, principal: Annotated[Principal, Depends(caller)],
+                         response: Response) -> ExpressionAdvice:
+        response.headers["Cache-Control"] = "no-store"
+        grant = catalog(principal).get(spec.dataset_id)
+        if grant is None:
+            raise HTTPException(404, "Dataset unavailable")
+        columns = {column.id: column.kind for column in grant.summary.columns}
+        functions = FUNCTIONS if spec.grouped else [name for name in FUNCTIONS
+                                                     if name not in AGGREGATES and name != "moving_avg"]
+        try:
+            if spec.grouped:
+                columns.update({item.name: result.kind for item, result in
+                                calculated_fields(spec.calculations, columns, identifier, grant.row_id)})
+            output, window = Compiler(columns, identifier).compile(spec.formula, grouped=spec.grouped)
+            if window and (not spec.group_by or spec.split_by or spec.shape_by or spec.size_by or spec.comparison_measure):
+                raise ExpressionError("Moving average requires a single group axis")
+            return ExpressionAdvice(columns=list(columns), functions=functions, kind=output.kind)
+        except ExpressionError as error:
+            return ExpressionAdvice(columns=list(columns), functions=functions, error=str(error),
+                                    line=error.line, column=error.column)
+
+    def require_document(principal, identifier):
+        if identifier is not None:
+            if documents is None:
+                raise HTTPException(503, "Document storage is unavailable")
+            with document_errors():
+                documents.access(principal, identifier)
+
     @app.post("/api/v1/query", operation_id="executeQuery", response_model_exclude_unset=True)
     def execute_query(
         spec: QuerySpec, principal: Annotated[Principal, Depends(caller)], response: Response,
+        x_analysis_document: Annotated[UUID | None, Header()] = None,
     ) -> QueryResponse:
         response.headers["Cache-Control"] = "no-store"
+        require_document(principal, x_analysis_document)
         grant = catalog(principal).get(spec.dataset_id)
         if grant is None:
             raise HTTPException(status_code=404, detail="Dataset unavailable")
@@ -80,8 +113,12 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
             raise HTTPException(status_code=503, detail="Query temporarily unavailable") from None
 
     @app.post("/api/v1/rows", operation_id="queryRows")
-    def query_rows(spec: RowQuery, principal: Annotated[Principal, Depends(caller)], response: Response) -> RowResult:
+    def query_rows(
+        spec: RowQuery, principal: Annotated[Principal, Depends(caller)], response: Response,
+        x_analysis_document: Annotated[UUID | None, Header()] = None,
+    ) -> RowResult:
         response.headers["Cache-Control"] = "no-store"
+        require_document(principal, x_analysis_document)
         grant = catalog(principal).get(spec.query.dataset_id)
         if grant is None:
             raise HTTPException(404, "Dataset unavailable")

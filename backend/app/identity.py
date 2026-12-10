@@ -19,13 +19,14 @@ class DenyIdentity:
 class JwtAccessTokenIdentity:
     """Verify an explicit RFC 9068 RS256 contract with deployment-supplied keys."""
 
-    def __init__(self, *, issuer: str, audience: str, jwks: dict):
+    def __init__(self, *, issuer: str, audience: str, jwks: dict, groups_claim: str | None = None):
         import jwt
 
         if not issuer or not audience:
             raise ValueError("Token issuer and audience are required")
         self._issuer = issuer
         self._audience = audience
+        self._groups_claim = groups_claim
         self._keys = {}
         for item in jwks["keys"]:
             if (
@@ -59,4 +60,9 @@ class JwtAccessTokenIdentity:
         if any(not isinstance(claims[name], str) or not claims[name].strip()
                for name in ("sub", "client_id", "jti")):
             raise IdentityError
-        return Principal(self._issuer, claims["sub"])
+        groups = claims.get(self._groups_claim, []) if self._groups_claim else []
+        if not isinstance(groups, list) or len(groups) > 200 or any(
+            not isinstance(group, str) or not group or len(group) > 200 for group in groups
+        ):
+            raise IdentityError
+        return Principal(self._issuer, claims["sub"], frozenset(groups))
