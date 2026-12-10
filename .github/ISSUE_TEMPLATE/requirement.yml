@@ -1,0 +1,16 @@
+name: 요구사항 작업
+description: 베이스라인의 요구사항과 검증 증거를 연결합니다.
+body:
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement ID
+      placeholder: REQ-DATA-001
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 변경 범위와 검증 기준
+    validations:
+      required: true

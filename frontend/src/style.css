@@ -1,0 +1,33 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #142132;
+  background: #edf1f5;
+  font-synthesis: none;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  margin: min(16vh, 7rem) auto;
+  max-width: 38rem;
+  padding: 2rem;
+  background: #fff;
+  border: 1px solid #c7d2df;
+  border-top: .3rem solid #1b6266;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.4rem, 5vw, 2.3rem);
+}
+
+[role="status"] {
+  margin: 0;
+  color: #44566e;
+}
+
+[data-state="online"] {
+  color: #1a6452;
+}

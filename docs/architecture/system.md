@@ -1,0 +1,53 @@
+# 시스템 아키텍처 초안
+
+React·TypeScript·Vite와 FastAPI는 확정된 기술 스택이다. 아래 분석 경계와 저장 구조는 ADR 승인 후 구현한다. 현재 구현한 경계는 Vite에서 FastAPI 상태 점검에 연결하는 개발용 구성이다.
+
+```mermaid
+flowchart LR
+  UI[React Application Shell] --> API[FastAPI API Layer]
+  API --> APP[Application Services]
+  APP --> AUTH[Authorization]
+  APP --> DOC[Document Service]
+  APP --> DATA[Data Source Manager]
+  APP --> PLAN[Query Planner]
+  PLAN --> EXEC[Engine Adapter]
+  EXEC --> AREPO[(분석 데이터)]
+  DOC --> MREPO[(문서 메타데이터)]
+  DATA --> AREPO
+  APP --> OBS[Observability]
+```
+
+프런트엔드는 Workspace, Renderer Registry, Properties, Data Source, Filter, Marking, Document, Expression Editor, API Client 및 분석 상태를 독립 모듈로 둔다. 서버의 Filter·Selection·Expression 모듈은 타입 있는 QuerySpec을 Query Planner에 전달한다. Planner는 권한 검증 이후 접근 가능한 컬럼과 테이블만 실행 계획에 포함한다.
+
+```mermaid
+flowchart TD
+  Upload[파일 입력] --> Validate[형식 및 크기 검증]
+  Validate --> Snapshot[불변 데이터 버전 후보]
+  Snapshot --> Plan[인가된 쿼리 계획]
+  Plan --> Aggregate[정렬·집계·페이지 제한]
+  Aggregate --> Render[응답에서 Adapter로 렌더링]
+```
+
+```mermaid
+stateDiagram-v2
+  Saved --> Dirty: 사용자 편집
+  Dirty --> Saving: 저장
+  Saving --> Saved: 현재 리비전 일치
+  Saving --> Conflict: 리비전 충돌
+  Saving --> Dirty: 일시 오류
+  Conflict --> Dirty: 사용자 변경 조정
+```
+
+```mermaid
+sequenceDiagram
+  participant UI as 브라우저
+  participant API as API
+  participant ACL as 권한 검사
+  participant E as Query Engine
+  UI->>API: QuerySpec과 리소스 식별자
+  API->>ACL: 세션 및 소유 범위 확인
+  ACL-->>API: 승인된 데이터 버전과 컬럼
+  API->>E: 검증된 실행 계획
+  E-->>API: 집계 및 선택 참조
+  API-->>UI: 결과와 원천 행 건수
+```
