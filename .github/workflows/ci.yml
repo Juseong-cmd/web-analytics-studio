@@ -76,6 +76,27 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements-dev.txt
-      - run: python -m pytest -c backend/pyproject.toml backend/tests/test_workspace.py backend/tests/test_operations.py -q
+      - name: Prepare PostgreSQL backup clients
+        env:
+          METADATA_CONTAINER: ${{ job.services.metadata.id }}
+        run: |
+          client_dir="$RUNNER_TEMP/was-postgres-client"
+          mkdir -p "$client_dir"
+          cat > "$client_dir/pg_dump" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec docker run --rm --pull=never --network host \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$RUNNER_TEMP,dst=$RUNNER_TEMP" \
+            --env PGHOST --env PGPORT --env PGDATABASE --env PGUSER --env PGPASSWORD --env PGCONNECT_TIMEOUT \
+            --entrypoint "${0##*/}" "$WAS_TEST_POSTGRES_IMAGE" "$@"
+          EOF
+          chmod +x "$client_dir/pg_dump"
+          ln -s pg_dump "$client_dir/pg_restore"
+          image="$(docker inspect --format '{{.Config.Image}}' "$METADATA_CONTAINER")"
+          printf 'WAS_TEST_BACKUP_BIN=%s\nWAS_TEST_POSTGRES_IMAGE=%s\n' "$client_dir" "$image" >> "$GITHUB_ENV"
+      - run: >
+          python -m pytest -c backend/pyproject.toml backend/tests/test_workspace.py
+          backend/tests/test_operations.py --basetemp "$RUNNER_TEMP/was-postgres-tests" -q
         env:
           WAS_TEST_POSTGRES_DSN: postgresql://postgres:synthetic-ci-password@127.0.0.1:5432/postgres
