@@ -25,7 +25,7 @@ class HealthResponse(BaseModel):
 
 def create_app(
     *, verifier: IdentityVerifier | None = None, grants=None, engines=None, documents=None,
-    uploads=None, example=None, operator_group=None, auditor_group=None,
+    uploads=None, example=None, operator_group=None, auditor_group=None, data_functions=False,
 ) -> FastAPI:
     app = FastAPI(title="Web Analytics Studio", version="0.1.0")
     app.add_middleware(LimitJsonRequests)
@@ -57,7 +57,8 @@ def create_app(
     @app.get("/api/v1/capabilities", operation_id="getCapabilities")
     def get_capabilities(principal: Annotated[Principal, Depends(caller)], response: Response) -> dict[str, bool]:
         response.headers["Cache-Control"] = "no-store"
-        return {"uploads": uploads is not None, "example": example is not None, "documents": documents is not None}
+        return {"uploads": uploads is not None, "example": example is not None, "documents": documents is not None,
+                "data_functions": data_functions and uploads is not None}
 
     if example is not None:
         @app.get("/api/v1/example", operation_id="getExample")
@@ -165,6 +166,9 @@ def create_app(
     if uploads is not None:
         from .uploads import add_upload_routes
         add_upload_routes(app, caller, uploads)
+        if data_functions:
+            from .function_registry import FunctionRegistry, add_function_routes
+            add_function_routes(app, caller, catalog, queries, uploads, FunctionRegistry())
     return app
 
 

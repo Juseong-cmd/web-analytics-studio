@@ -94,7 +94,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-SEC-008 | Implemented | [명세](../security/threat-model.md) | 0012 / 0013 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-SEC-009 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-010 | Implemented | [명세](../specifications/p1-release.md) | 0004 / 0012 | [구현](../../backend/app/query/engines.py) | [검증](../testing/p1-release-results.md) |
-| REQ-SEC-011 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
+| REQ-SEC-011 | Implemented | [명세](../specifications/data-functions.md) | 0017 | [구현](../../backend/app/function_registry.py) | [검증](../../backend/tests/test_data_functions.py) |
 | REQ-SEC-012 | Implemented | [명세](../specifications/federated-query.md) | 0013 | [자격 증명 검증기](../../backend/app/identity.py) | [검증](../testing/query-foundation.md) |
 | REQ-UX-001 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-UX-002 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
@@ -166,7 +166,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-ADV-025 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-026 | Verified | [명세](../specifications/p1-release.md) | 0005 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [검증](../testing/p1-release-results.md) |
 | REQ-ADV-027 | Verified | [명세](../specifications/p1-release.md) | 0005 / 0013 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [검증](../testing/p1-release-results.md) |
-| REQ-PLAT-001 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+| REQ-PLAT-001 | Implemented | [명세](../specifications/data-functions.md) | 0017 | [구현](../../backend/app/function_registry.py) | [검증](../../backend/tests/test_data_functions.py) |
 | REQ-PLAT-002 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-003 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-004 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |

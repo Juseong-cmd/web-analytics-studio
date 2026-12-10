@@ -136,6 +136,28 @@ class UploadStore:
 
         return self._publish(owner, build)
 
+    def publish_function_result(self, owner, source, function_id, version, title, columns, rows):
+        types = {"text": "VARCHAR", "integer": "BIGINT", "number": "DOUBLE", "boolean": "BOOLEAN"}
+        fields = ", ".join(f"{duckdb_identifier(column.id)} {types[column.kind]}" for column in columns)
+        placeholders = ", ".join("?" for _ in range(len(columns) + 1))
+
+        def build(identifier, staging):
+            with closing(upload_connection()) as connection:
+                connection.execute(f"CREATE TABLE result_data ({ROW_ID} BIGINT, {fields})")
+                if rows:
+                    connection.executemany(
+                        f"INSERT INTO result_data VALUES ({placeholders})",
+                        [(index, *row) for index, row in enumerate(rows, start=1)],
+                    )
+                connection.table("result_data").write_parquet(str(staging / "data.parquet"))
+            return DatasetSummary(
+                id=identifier, title=title, columns=columns, marking_available=True, type_editable=True,
+                lineage=DatasetLineage(operation="data_function", inputs=[source],
+                                       function_id=function_id, function_version=version),
+            )
+
+        return self._publish(owner, build)
+
     def owned_grant(self, owner, identifier):
         if not re.fullmatch(r"upload_[0-9a-f]{32}", identifier):
             raise FileNotFoundError

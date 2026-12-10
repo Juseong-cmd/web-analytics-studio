@@ -62,3 +62,8 @@ FastAPI가 제공하는 OpenAPI에서 필드 타입과 오류 계약을 확인�
 | POST /api/v1/datasets/upload | 기존 호환 파일 갱신에는 `X-Refresh-Dataset`으로 소유한 데이터셋 ID를 전달 |
 
 운영 절차와 배포 책임은 [운영 절차](../roadmap/operations-runbook.md)에 기록한다.
+
+## 데이터 함수
+
+- `GET /api/v1/data-functions`는 활성화된 서버에서 검토된 함수의 ID·버전, 타입 및 런타임 가용성을 반환한다.
+- `POST /api/v1/data-functions/{id}/runs`는 `version`, `dataset_id`, `inputs` 컬럼 매핑, 선택적인 수치 `parameters` 및 `filters`를 받는다. 성공 시 HTTP 201과 호출자 소유의 새 데이터셋 정보를 반환한다. 외부 조회 원본은 403, 없는 런타임과 작업 슬롯 부족은 503이다. [실행 계약](../specifications/data-functions.md)

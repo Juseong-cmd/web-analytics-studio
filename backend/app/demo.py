@@ -83,7 +83,7 @@ def create_demo(token, *, documents=None, uploads=None, visitor_token=None):
         grants=principals,
         example=example,
         engines={"duckdb": DuckDBEngine(readings_connection)},
-        documents=documents if documents is not None else MemoryDocuments(), uploads=uploads,
+        documents=documents if documents is not None else MemoryDocuments(), uploads=uploads, data_functions=True,
     )
 
 

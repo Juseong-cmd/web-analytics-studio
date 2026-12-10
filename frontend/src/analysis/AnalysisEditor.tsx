@@ -6,6 +6,7 @@ import { TextWidgets } from "./TextWidgets";
 import { SharingPanel } from "./SharingPanel";
 import { DatasetFreshness } from "./DatasetFreshness";
 import { DataCanvas } from "./DataCanvas";
+import { DataFunctions } from "./DataFunctions";
 import { FilterProperties, QueryProperties } from "./QueryProperties";
 import { type Marks, VisualizationPanel } from "./VisualizationPanel";
 
@@ -595,6 +596,13 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         </label>
         <DatasetFreshness key={`freshness:${dataset.id}`} dataset={dataset} token={token} refreshSequence={refreshSequence} busy={busy}
           adoptLatest={(id) => void adoptRefresh(id)} />
+        {capabilities.data_functions && (dataset.type_editable || capabilities.example) && <DataFunctions key={`functions:${active.id}:${dataset.id}`}
+          token={token} dataset={dataset} filters={effectiveQuery(active).filters} onRegister={onUpload}
+          canAdd={page.visualizations.length < 20} onAdd={(next) => {
+            const chart = createChart(next);
+            editCharts((items) => [...items, chart]);
+            setChartId(chart.id);
+          }} />}
         <DataCanvas key={dataset.id} dataset={dataset} datasets={datasets} token={token} onRegister={onUpload} />
         {dataset.type_editable && <details className="scheme-controls">
           <summary>Column data type</summary>

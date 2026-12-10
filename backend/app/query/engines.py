@@ -65,8 +65,11 @@ def format_rows(records, limit: int, query: QuerySpec | None = None) -> QueryRes
     return QueryResult(rows=rows, truncated=result.truncated, totals=totals) if totals is not None else result
 
 
-def format_source_rows(records, grant, limit, calculations):
-    columns = [column.id for column in grant.summary.columns] + [item.name for item in calculations]
+def format_source_rows(records, grant, request):
+    limit = request.limit
+    columns = request.columns or [column.id for column in grant.summary.columns] + [
+        item.name for item in request.query.calculations
+    ]
     rows = []
     for row_id, *values in records[:limit]:
         if type(row_id) is not int or not 1 <= row_id <= _JS_SAFE_INTEGER:
@@ -88,7 +91,7 @@ class DuckDBEngine:
 
     def rows(self, request, grant):
         plan = build_rows(request, grant, quote=duckdb_identifier)
-        return format_source_rows(self._fetch(plan, grant), grant, plan.limit, request.query.calculations)
+        return format_source_rows(self._fetch(plan, grant), grant, request)
 
     def _fetch(self, plan, grant):
         with closing(self._connect()) as connection:
@@ -120,7 +123,7 @@ class ImpalaEngine:
 
     def rows(self, request, grant):
         plan = build_rows(request, grant)
-        return format_source_rows(self._fetch(plan), grant, plan.limit, request.query.calculations)
+        return format_source_rows(self._fetch(plan), grant, request)
 
     def _fetch(self, plan):
         started = perf_counter()
