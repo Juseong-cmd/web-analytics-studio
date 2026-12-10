@@ -26,7 +26,7 @@
 
 ## Phase 2 진행 기록
 
-외부 Impala 조회와 상위 연동 서비스의 OIDC 인증을 아키텍처에 반영했다. 등록 데이터셋 목록, 집계 API, 합성 데이터 탐색 화면, 조건부 결과 캐시와 계약 대역 검증을 추가했다. PostgreSQL 문서 저장, 파일 업로드, Brush·원천 행 Marking 및 피벗은 후속 기능이다. 운영 인증 전달 방식과 Impala 데이터 권한, 접속 경로 및 실제 호출 지연은 배포 환경에서 확인한다. [계약](../specifications/federated-query.md) · [테스트](../testing/query-foundation.md)
+외부 Impala 조회와 상위 연동 서비스의 OIDC 인증을 아키텍처에 반영했다. 등록 데이터셋 목록, 집계 API, 합성 데이터 탐색 화면, 조건부 결과 캐시와 계약 대역 검증을 추가했다. 후속 단계에서 PostgreSQL 문서 저장, 파일 업로드, Brush·원천 행 Marking 및 피벗을 구현했다. Impala 조회와 OIDC 로그인은 외부 시스템 연계로 제품 개발 범위를 종결했다. 실제 운영 연계 확인은 배포 범위다. [계약](../specifications/federated-query.md) · [테스트](../testing/query-foundation.md)
 
 ## 워크스페이스 후속 구현
 

@@ -15,7 +15,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-DATA-009 | Verified | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-DATA-010 | In Progress | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-DATA-011 | Verified | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-DATA-012 | In Progress | [명세](../specifications/federated-query.md) | 0004 / 0009 | [Impala Adapter](../../backend/app/query/engines.py) | [검증](../testing/query-foundation.md) |
+| REQ-DATA-012 | Implemented | [명세](../specifications/federated-query.md) | 0004 / 0009 | [Impala Adapter](../../backend/app/query/engines.py) | [검증](../testing/query-foundation.md) |
 | REQ-WORK-001 | Verified | [명세](../ux/workspace.md) | 0015 | [구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-WORK-002 | Verified | [명세](../ux/workspace.md) | 0015 | [구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-WORK-003 | Verified | [명세](../ux/workspace.md) | 0015 | [구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
@@ -95,7 +95,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-SEC-009 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-010 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-011 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
-| REQ-SEC-012 | In Progress | [명세](../specifications/federated-query.md) | 0013 | [자격 증명 검증기](../../backend/app/identity.py) | [검증](../testing/query-foundation.md) |
+| REQ-SEC-012 | Implemented | [명세](../specifications/federated-query.md) | 0013 | [자격 증명 검증기](../../backend/app/identity.py) | [검증](../testing/query-foundation.md) |
 | REQ-UX-001 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-UX-002 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-UX-003 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
@@ -174,7 +174,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PLAT-006 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-007 | Verified | [명세](../roadmap/progress.md) | 0001 / 0013 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PLAT-008 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-PLAT-009 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+| REQ-PLAT-009 | Deferred | [외부 인증 범위](../roadmap/remaining-work.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-010 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-011 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-012 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
@@ -183,3 +183,5 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PLAT-015 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-016 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-017 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+
+REQ-DATA-012와 REQ-SEC-012의 Implemented는 읽기 전용 어댑터와 위임 자격 증명 검증 구현을 뜻한다. 실제 운영 연계 확인은 배포 범위다. REQ-PLAT-009의 자체 인증·SSO 확장은 상위 플랫폼 연계 결정에 따라 현재 제품 범위에서 보류한다. [연계 범위](../roadmap/remaining-work.md)
