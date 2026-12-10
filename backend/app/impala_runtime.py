@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import AnyUrl, BaseModel, ConfigDict, Field, UrlConstraints, field_validator
 
+from .documents import configured_documents
 from .identity import JwtAccessTokenIdentity
 from .main import create_app
 from .query.engines import ImpalaEngine
@@ -20,6 +21,7 @@ class Registration(BaseModel):
     policy_revision: str = Field(min_length=1)
     immutable_data_revision: str | None = None
     required_filter: Identifier | None = None
+    stable_row_id: Identifier | None = None
 
 
 class Settings(BaseModel):
@@ -74,12 +76,20 @@ def create_impala_app():
             item.required_filter is not None and item.required_filter not in column_ids
         ):
             raise ValueError("Invalid registered columns")
-        grant = DatasetGrant(item.dataset, tuple(item.relation), "impala", item.policy_revision,
-                             item.immutable_data_revision, item.required_filter)
+        summary = item.dataset.model_copy(update={
+            "marking_available": bool(item.stable_row_id and item.immutable_data_revision),
+        })
+        grant = DatasetGrant(summary, tuple(item.relation), "impala", item.policy_revision,
+                             item.immutable_data_revision, item.required_filter, item.stable_row_id)
         for subject in item.subjects:
             datasets = grants.setdefault(Principal(issuer, subject), {})
             if item.dataset.id in datasets:
                 raise ValueError("Duplicate dataset grant")
             datasets[item.dataset.id] = grant
 
-    return create_app(verifier=verifier, grants=grants, engines={"impala": ImpalaEngine(connection)})
+    from .uploads import configured_uploads, upload_connection
+    from .query.engines import DuckDBEngine
+
+    return create_app(verifier=verifier, grants=grants,
+                      engines={"impala": ImpalaEngine(connection), "duckdb": DuckDBEngine(upload_connection)},
+                      documents=configured_documents(), uploads=configured_uploads())

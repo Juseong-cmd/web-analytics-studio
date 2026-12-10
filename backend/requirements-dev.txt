@@ -64,6 +64,14 @@ packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via pytest
+psycopg==3.3.10
+    # via
+    #   -c backend/requirements.txt
+    #   -r backend/requirements.in
+psycopg-binary==3.3.10 ; implementation_name != 'pypy'
+    # via
+    #   -c backend/requirements.txt
+    #   psycopg
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via
     #   -c backend/requirements.txt
@@ -94,6 +102,7 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   opentelemetry-api
+    #   psycopg
     #   pydantic
     #   pydantic-core
     #   starlette
@@ -103,6 +112,10 @@ typing-inspection==0.4.5
     #   -c backend/requirements.txt
     #   fastapi
     #   pydantic
+tzdata==2026.6 ; sys_platform == 'win32'
+    # via
+    #   -c backend/requirements.txt
+    #   psycopg
 uvicorn==0.56.0
     # via
     #   -c backend/requirements.txt

@@ -107,6 +107,22 @@ class QueryService:
                 del self._pending[key]
                 self._slots.release()
 
+    def rows(self, grant, query):
+        if not self._slots.acquire(blocking=False):
+            raise QueryUnavailable
+        try:
+            result = self._engines[grant.engine].rows(query, grant)
+            if len(result.model_dump_json().encode("utf-8")) > 2 * 1024 * 1024:
+                raise InvalidQuery("Source row response too large")
+            return result
+        except InvalidQuery:
+            raise
+        except Exception as error:
+            logger.warning("analysis_rows_engine_failure kind=%s", type(error).__name__)
+            raise QueryUnavailable from None
+        finally:
+            self._slots.release()
+
     @staticmethod
     def _reply(result: QueryResult, cache) -> QueryResponse:
         logger.info("analysis_query_cache=%s", cache)

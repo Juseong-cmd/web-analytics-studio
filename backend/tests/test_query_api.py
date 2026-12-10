@@ -42,7 +42,7 @@ async def test_query_returns_correct_values_and_cache_status():
             "rows": [{"group": "North", "value": 20, "row_count": 3},
                      {"group": "South", "value": 25, "row_count": 2},
                      {"group": None, "value": 0, "row_count": 1}],
-            "truncated": False, "cache": "miss",
+            "truncated": False, "cache": "miss", "source_revision": "fixture-1",
         }
         assert (await client.post("/api/v1/query", json=QUERY, headers=AUTH)).json()["cache"] == "hit"
         filtered = (await client.post("/api/v1/query", json={**QUERY, "limit": 1, "filters": [
