@@ -175,8 +175,8 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PLAT-007 | Verified | [명세](../roadmap/progress.md) | 0001 / 0013 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PLAT-008 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-009 | Deferred | [외부 인증 범위](../roadmap/remaining-work.md) | 0001 / 0013 | — | — |
-| REQ-PLAT-010 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-PLAT-011 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-PLAT-010 | Implemented | [문서 운영 명세](../specifications/document-operations.md) | 0013 / 0016 | [관리 API](../../backend/app/document_admin.py) | [검증](../testing/operations-results.md) |
+| REQ-PLAT-011 | Implemented | [문서 운영 명세](../specifications/document-operations.md) | 0013 / 0016 | [관리 API](../../backend/app/document_admin.py) | [검증](../testing/operations-results.md) |
 | REQ-PLAT-012 | Implemented | [명세](../specifications/operations-readiness.md) | 0001 / 0013 | [구현](../../backend/app/operations.py) | [검증](../testing/operations-results.md) |
 | REQ-PLAT-013 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-014 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |

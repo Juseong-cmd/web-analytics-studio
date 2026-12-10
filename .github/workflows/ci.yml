@@ -97,6 +97,6 @@ jobs:
           printf 'WAS_TEST_BACKUP_BIN=%s\nWAS_TEST_POSTGRES_IMAGE=%s\n' "$client_dir" "$image" >> "$GITHUB_ENV"
       - run: >
           python -m pytest -c backend/pyproject.toml backend/tests/test_workspace.py
-          backend/tests/test_operations.py --basetemp "$RUNNER_TEMP/was-postgres-tests" -q
+          backend/tests/test_operations.py backend/tests/test_document_admin.py --basetemp "$RUNNER_TEMP/was-postgres-tests" -q
         env:
           WAS_TEST_POSTGRES_DSN: postgresql://postgres:synthetic-ci-password@127.0.0.1:5432/postgres

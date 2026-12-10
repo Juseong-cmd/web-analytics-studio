@@ -4,8 +4,9 @@ import os
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, UrlConstraints, field_validator
+from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, UrlConstraints, field_validator, model_validator
 
+from .document_admin import Group
 from .documents import configured_documents
 from .identity import JwtAccessTokenIdentity
 from .main import create_app
@@ -30,12 +31,22 @@ class Settings(BaseModel):
     issuer: Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
     audience: str = Field(min_length=1)
     jwks_path: Path
-    groups_claim: str | None = None
+    groups_claim: Group | None = None
+    document_operator_group: Group | None = None
+    document_auditor_group: Group | None = None
     impala_host: str
     impala_port: int = Field(ge=1, le=65535)
     impala_auth: Literal["LDAP", "GSSAPI"]
     impala_tls_ca: Path | None = None
     datasets: list[Registration]
+
+    @model_validator(mode="after")
+    def document_admin_groups(self):
+        if (self.document_operator_group or self.document_auditor_group) and not self.groups_claim:
+            raise ValueError("Group claim is required for document administration")
+        if self.document_operator_group and self.document_operator_group == self.document_auditor_group:
+            raise ValueError("Document operator and audit groups must be separate")
+        return self
 
     @field_validator("issuer")
     @classmethod
@@ -96,7 +107,8 @@ def create_impala_app():
 
     app = create_app(verifier=verifier, grants=grants,
                       engines={"impala": ImpalaEngine(connection), "duckdb": DuckDBEngine(upload_connection)},
-                      documents=configured_documents(), uploads=configured_uploads())
+                      documents=configured_documents(), uploads=configured_uploads(),
+                      operator_group=settings.document_operator_group, auditor_group=settings.document_auditor_group)
 
     if directory := os.environ.get("WAS_FRONTEND_DIST"):
         from .web import serve_workspace
