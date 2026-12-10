@@ -39,6 +39,32 @@ class DrillSpec(QueryModel):
     next_column: Identifier
     active: bool = False
     group: Value | None = None
+    additional_levels: list[Identifier] = Field(default_factory=list, max_length=3)
+    subsequent_groups: list[Value | None] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def check_path(self):
+        if (self.subsequent_groups and not self.active) or len(self.subsequent_groups) > len(self.additional_levels):
+            raise ValueError("Invalid drill path")
+        return self
+
+
+class FormatRule(QueryModel):
+    operator: Literal["gte", "lte", "eq"]
+    value: float | int
+    tone: Literal["amber", "green", "blue"] = "amber"
+
+
+class DataRelationship(QueryModel):
+    source_visualization: Annotated[UUID, Field(strict=False)]
+    source_column: Identifier
+    target_column: Identifier
+
+
+class TextWidget(QueryModel):
+    id: Annotated[UUID, Field(strict=False)]
+    title: Title
+    body: str = Field(max_length=8000)
 
 
 class Visualization(QueryModel):
@@ -50,9 +76,11 @@ class Visualization(QueryModel):
     height: int = Field(default=270, ge=180, le=500)
     display: ChartDisplay = Field(default_factory=ChartDisplay)
     emphasis_threshold: float | int | None = None
+    format_rules: list[FormatRule] = Field(default_factory=list, max_length=6)
     filter_scheme_id: Annotated[UUID, Field(strict=False)] | None = None
     property_id: Annotated[UUID, Field(strict=False)] | None = None
     drill: DrillSpec | None = None
+    relationship: DataRelationship | None = None
 
     @model_validator(mode="after")
     def validate_kind(self):
@@ -65,10 +93,11 @@ class Visualization(QueryModel):
             raise ValueError("Distribution settings must match the chart type")
         if self.kind == "combo" and not (self.query.group_by and self.query.comparison_measure):
             raise ValueError("Combination charts require a group and comparison measure")
-        if self.drill is not None and (
-            not self.query.group_by or self.drill.next_column in (self.query.group_by, self.query.split_by, self.query.shape_by)
-        ):
-            raise ValueError("Drill level requires a different column")
+        if self.drill is not None:
+            levels = [self.drill.next_column, *self.drill.additional_levels]
+            used = {self.query.group_by, self.query.split_by, self.query.shape_by}
+            if not self.query.group_by or len(set(levels)) != len(levels) or used.intersection(levels):
+                raise ValueError("Drill levels require distinct columns")
         return self
 
 
@@ -76,9 +105,12 @@ class AnalysisPage(QueryModel):
     id: Annotated[UUID, Field(strict=False)]
     title: Title
     visualizations: list[Visualization] = Field(default_factory=list, max_length=20)
+    text_widgets: list[TextWidget] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
     def validate_ids(self):
+        if len({item.id for item in self.text_widgets}) != len(self.text_widgets):
+            raise ValueError("Duplicate text widget ID")
         if len({item.id for item in self.visualizations}) != len(self.visualizations):
             raise ValueError("Duplicate visualization ID")
         return self
@@ -116,8 +148,17 @@ class AnalysisSpec(QueryModel):
         properties = {item.id: item for item in self.properties}
         if len(properties) != len(self.properties):
             raise ValueError("Duplicate property ID")
+        visualizations = [chart for page in self.pages for chart in page.visualizations]
+        by_id = {chart.id: chart for chart in visualizations}
+        if len(by_id) != len(visualizations):
+            raise ValueError("Visualization IDs must be unique in a document")
         for page in self.pages:
             for chart in page.visualizations:
+                relationship = chart.relationship
+                if relationship:
+                    source = by_id.get(relationship.source_visualization)
+                    if source is None or source.relationship or source.query.dataset_id == chart.query.dataset_id:
+                        raise ValueError("Relationship requires an unlinked visualization on a different dataset")
                 scheme = schemes.get(chart.filter_scheme_id)
                 prop = properties.get(chart.property_id)
                 if chart.filter_scheme_id is not None and (scheme is None or scheme.dataset_id != chart.query.dataset_id):
@@ -125,7 +166,7 @@ class AnalysisSpec(QueryModel):
                 if chart.property_id is not None and (prop is None or prop.dataset_id != chart.query.dataset_id):
                     raise ValueError("Property does not match the visualization dataset")
                 count = len(chart.query.filters) + (len(scheme.filters) if scheme else 0) + bool(prop)
-                if count + bool(chart.drill and chart.drill.active) > 16:
+                if count + (1 + len(chart.drill.subsequent_groups) if chart.drill and chart.drill.active else 0) > 16:
                     raise ValueError("A visualization can use at most 16 filters")
         return self
 

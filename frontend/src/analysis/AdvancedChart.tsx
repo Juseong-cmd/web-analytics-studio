@@ -1,12 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { init, use, type EChartsCoreOption } from "echarts/core";
 import { BarChart as Bars, BoxplotChart, HeatmapChart, LineChart, TreemapChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
+import { BrushComponent, GridComponent, ToolboxComponent, LegendComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { BarChart } from "./BarChart";
 import { binLabel, numberValue, defaultDisplay, displayCell, type ChartDisplay, type ResultRow, type Visualization } from "./api";
 
-use([Bars, BoxplotChart, HeatmapChart, LineChart, TreemapChart, GridComponent, LegendComponent,
+use([Bars, BrushComponent, ToolboxComponent, BoxplotChart, HeatmapChart, LineChart, TreemapChart, GridComponent, LegendComponent,
   TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
 type ChartProps = { chart: Visualization; rows: ResultRow[]; marked: (row: ResultRow) => boolean;
@@ -39,6 +39,8 @@ export function AdvancedChart(props: ChartProps) {
 
 function AdvancedCanvas({ chart, rows, marked, onMark, markable }: ChartProps) {
   const node = useRef<HTMLDivElement>(null);
+  const [brushEnabled, setBrushEnabled] = useState(false);
+  const canBrush = markable && chart.kind === "histogram";
   const mark = useRef(onMark);
   mark.current = onMark;
   const display = chart.display ?? defaultDisplay;
@@ -83,10 +85,11 @@ function AdvancedCanvas({ chart, rows, marked, onMark, markable }: ChartProps) {
         data: displayed.map((row, index) => ({ id: String(index), name: format(row.group), value: numberValue(row.value), itemStyle: style(rows.indexOf(row)) })) }] };
     } else if (chart.kind === "boxplot") {
       option = { grid, xAxis: { ...xAxis, data: rows.map((row) => chart.query.group_by ? format(row.group) : "All rows") },
-        yAxis: { type: "value" }, series: [{ type: "boxplot", data: rows.map((row) => row.box) }] };
+        yAxis: { type: "value" }, series: [{ type: "boxplot", data: rows.map((row, index) => ({ value: row.box, itemStyle: style(index) })) }] };
     } else if (chart.kind === "histogram") {
       option = { grid, xAxis: { ...xAxis, data: rows.map(binLabel) }, yAxis: { type: "value" },
-        series: [{ type: "bar", label, barCategoryGap: "0%", data: rows.map((row) => numberValue(row.value)) }] };
+        series: [{ type: "bar", label, barCategoryGap: "0%",
+          data: rows.map((row, index) => ({ value: numberValue(row.value), itemStyle: style(index) })) }] };
     } else {
       const data = (field: "value" | "comparison") => rows.map((row, index) => ({ value: scaled(row[field]), itemStyle: style(index) }));
       option = { grid, xAxis, yAxis, legend: { show: display.legend }, series: [
@@ -94,7 +97,21 @@ function AdvancedCanvas({ chart, rows, marked, onMark, markable }: ChartProps) {
         { type: "line", name: `Sum of ${chart.query.comparison_measure}`, label, data: data("comparison") },
       ] };
     }
-    instance.setOption({ animation: false, tooltip, ...option });
+    instance.setOption({ animation: false, tooltip, ...option,
+      ...(canBrush ? { brush: { toolbox: ["lineX", "clear"], xAxisIndex: 0 }, toolbox: { feature: { brush: { type: ["lineX", "clear"] } } } } : {}),
+    });
+    if (canBrush) {
+      if (brushEnabled) instance.dispatchAction({ type: "takeGlobalCursor", key: "brush", brushOption: { brushType: "lineX" } });
+      let selectedBins: ResultRow[] = [];
+      instance.on("brushSelected", (raw) => {
+        const event = raw as { batch: { selected: { dataIndex: number[] }[] }[] };
+        selectedBins = event.batch.flatMap((batch) => batch.selected.flatMap((series) =>
+          series.dataIndex.flatMap((index) => displayed[index] ?? [])));
+      });
+      instance.on("brushEnd", () => {
+        if (selectedBins.length) mark.current(selectedBins, "replace");
+      });
+    }
     if (markable) instance.on("click", (event) => {
       const index = chart.kind === "treemap" && event.data && typeof event.data === "object" && "id" in event.data
         ? Number(event.data.id) : event.dataIndex;
@@ -103,7 +120,12 @@ function AdvancedCanvas({ chart, rows, marked, onMark, markable }: ChartProps) {
     });
     return () => { observer.disconnect(); instance.dispose(); };
   }, [chart.kind, chart.query.group_by, chart.query.measure, chart.query.comparison_measure,
-    chart.query.expression, rows, display, markable, marks]);
+    chart.query.expression, rows, display, markable, marks, canBrush, brushEnabled]);
 
-  return <div ref={node} className="query-chart" role="img" aria-label={chart.kind + " chart"} />;
+  return <>
+    {canBrush && <button type="button" aria-pressed={brushEnabled} onClick={() => setBrushEnabled(!brushEnabled)}>
+      Brush histogram
+    </button>}
+    <div ref={node} className="query-chart" role="img" aria-label={chart.kind + " chart"} />
+  </>;
 }

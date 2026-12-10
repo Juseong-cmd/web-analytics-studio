@@ -67,3 +67,7 @@ Windows PowerShell에서는 `$env:WAS_UPLOAD_ROOT = "runtime-data/uploads"`와 `
 [워크스페이스·문서 명세](docs/specifications/workspace-persistence.md) · [검증 결과](docs/testing/workspace-results.md) · [남은 단계와 승인 항목](docs/roadmap/remaining-work.md)
 
 [계산식·고급 차트·문서 공유 명세](docs/specifications/advanced-analysis-collaboration.md) · [고급 분석 검증](docs/testing/advanced-analysis-results.md)
+
+## 제품 배포
+
+[빌드·설정·실행과 배포 점검](docs/roadmap/deploy-p1.md) · [P0·P1 분석 기능 계약](docs/specifications/p1-release.md)

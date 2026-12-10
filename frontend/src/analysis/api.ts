@@ -5,6 +5,10 @@ export type Cell = string | number | boolean | null;
 export type Aggregation = "count_rows" | "count" | "distinct_count" | "sum" | "avg" | "min" | "max";
 export type Filter = { column: string; operator: "eq" | "gte" | "lte" | "is_null" | "in" | "contains"; value: Cell; values?: Exclude<Cell, null>[] };
 export type Selection = { revision: string; rows: number[] };
+export type RelatedScope = { source_dataset: string; source_column: string; target_column: string; filters: Filter[];
+  calculations?: Calculation[]; selection?: Selection };
+export type DataRelationship = { source_visualization: string; source_column: string; target_column: string };
+export type TextWidget = { id: string; title: string; body: string };
 export type Calculation = { name: string; formula: string; kind?: Kind | null };
 export type QuerySpec = {
   dataset_id: string;
@@ -20,12 +24,13 @@ export type QuerySpec = {
   bins?: number;
   pivot_totals?: boolean;
   comparison_measure?: string | null;
+  related_scope?: RelatedScope;
   filters: Filter[];
   limit: number;
   selection?: Selection;
   sort?: "group_asc" | "group_desc" | "value_asc" | "value_desc";
 };
-export type ResultRow = { group: Cell; value: Cell; split?: Cell; shape?: Cell; size?: string | number | null; row_count: number; comparison?: Cell; upper?: number; box?: number[]; outliers?: number };
+export type ResultRow = { group: Cell; value: Cell; split?: Cell; shape?: Cell; size?: string | number | null; row_count: number; comparison?: Cell; upper?: number; bin_index?: number; box?: number[]; outliers?: number };
 export type QueryResult = {
   rows: ResultRow[];
   truncated: boolean;
@@ -42,9 +47,10 @@ export type ChartDisplay = { legend: boolean; labels: boolean; null_display: "la
 export const defaultDisplay: ChartDisplay = {
   legend: true, labels: false, null_display: "label", scale: "linear", minimum: null, maximum: null,
 };
-export type DrillSpec = { next_column: string; active: boolean; group: Cell };
-export type Visualization = { id: string; title: string; kind: ChartKind; query: QuerySpec; span: 1 | 2; height?: number; display?: ChartDisplay; filter_scheme_id?: string | null; property_id?: string | null; drill?: DrillSpec | null; emphasis_threshold?: number | null };
-export type AnalysisPage = { id: string; title: string; visualizations: Visualization[] };
+export type DrillSpec = { next_column: string; active: boolean; group: Cell; additional_levels?: string[]; subsequent_groups?: Cell[] };
+export type FormatRule = { operator: "gte" | "lte" | "eq"; value: number; tone: "amber" | "green" | "blue" };
+export type Visualization = { id: string; title: string; kind: ChartKind; query: QuerySpec; span: 1 | 2; height?: number; display?: ChartDisplay; filter_scheme_id?: string | null; property_id?: string | null; drill?: DrillSpec | null; emphasis_threshold?: number | null; format_rules?: FormatRule[]; relationship?: DataRelationship | null };
+export type AnalysisPage = { id: string; title: string; visualizations: Visualization[]; text_widgets?: TextWidget[] };
 export type FilterScheme = { id: string; title: string; dataset_id: string; filters: Filter[] };
 export type DocumentProperty = { id: string; title: string; dataset_id: string; column: string; value: Cell };
 export type AnalysisSpec = { schema_version: 1; title: string; pages: AnalysisPage[]; filter_schemes?: FilterScheme[]; properties?: DocumentProperty[] };
@@ -123,7 +129,7 @@ export const getResults = (token: string, signal: AbortSignal, query: QuerySpec,
   queryRequest<QueryResult>("/api/v1/query", token, signal, query, documentId);
 
 export const getRows = (token: string, signal: AbortSignal, query: QuerySpec, params: {
-  group_selected?: boolean; expected_revision?: string; group?: Cell; split?: Cell; shape?: Cell; offset?: number; limit?: number;
+  group_selected?: boolean; histogram_bin?: number; expected_revision?: string; group?: Cell; split?: Cell; shape?: Cell; offset?: number; limit?: number;
 }, documentId?: string) => queryRequest<RowResult>("/api/v1/rows", token, signal, { query, ...params }, documentId);
 
 export const listDocuments = (token: string, signal?: AbortSignal) =>
@@ -145,10 +151,11 @@ export const saveDocument = (token: string, analysis: AnalysisSpec, current?: An
     body: JSON.stringify(analysis),
   });
 
-export const uploadDataset = (token: string, file: File) =>
+export const uploadDataset = (token: string, file: File, refreshId?: string) =>
   request<Dataset>("/api/v1/datasets/upload", token, {
     method: "POST", body: file,
-    headers: { "X-Dataset-Name": encodeURIComponent(file.name), "X-Dataset-Format": file.name.split(".").at(-1)?.toLowerCase() ?? "" },
+    headers: { "X-Dataset-Name": encodeURIComponent(file.name), "X-Dataset-Format": file.name.split(".").at(-1)?.toLowerCase() ?? "",
+      ...(refreshId ? { "X-Refresh-Dataset": refreshId } : {}) },
   });
 
 export type Transformation = {
@@ -203,3 +210,8 @@ export function binLabel(row: ResultRow) {
   const format = (value: number) => new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 }).format(value);
   return `${format(Number(row.group))} – ${format(row.upper ?? Number(row.group))}`;
 }
+
+
+export const deriveDataset = (token: string, identifier: string, transform: { columns: string[] } | { filters: Filter[] }) =>
+  request<Dataset>(`/api/v1/datasets/${encodeURIComponent(identifier)}/snapshots`, token,
+    { method: "POST", body: JSON.stringify(transform) });

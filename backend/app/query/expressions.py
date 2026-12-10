@@ -3,6 +3,7 @@
 import ast
 import math
 from dataclasses import dataclass
+from datetime import date
 
 from .models import Kind
 
@@ -13,8 +14,9 @@ SCALAR_FUNCTIONS = {
     "trim": ("text", "text"), "length": ("text", "integer"),
     "year": ("date", "integer"), "month": ("date", "integer"), "day": ("date", "integer"),
 }
-FUNCTIONS = sorted(AGGREGATES | SCALAR_FUNCTIONS.keys() |
-                   {"if_else", "coalesce", "is_null", "concat", "moving_avg"})
+WINDOW_FUNCTIONS = {"moving_avg", "moving_sum", "running_sum", "lag"}
+FUNCTIONS = sorted(WINDOW_FUNCTIONS | AGGREGATES | SCALAR_FUNCTIONS.keys() |
+                   {"if_else", "coalesce", "is_null", "concat", "date_value", "days_between"})
 BINOPS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*"}
 COMPARISONS = {ast.Eq: "=", ast.NotEq: "<>", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
 
@@ -54,9 +56,10 @@ def call_sql(sql, items, kind):
 
 
 class Compiler:
-    def __init__(self, columns, quote):
+    def __init__(self, columns, quote, dialect="impala"):
         self.columns = columns
         self.quote = quote
+        self.dialect = dialect
 
     def compile(self, expression, *, grouped=False):
         try:
@@ -69,19 +72,25 @@ class Compiler:
         if sum(1 for _ in ast.walk(node)) > 128:
             raise ExpressionError("Expression exceeds the complexity limit", node)
         window = None
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "moving_avg":
-            if not grouped or len(node.args) != 2 or node.keywords:
-                raise ExpressionError("moving_avg(value, periods) requires a grouped expression", node)
-            periods = node.args[1]
-            if not isinstance(periods, ast.Constant) or type(periods.value) is not int or not 1 <= periods.value <= 100:
-                raise ExpressionError("Moving average periods must be an integer from 1 to 100", periods)
-            node, window = node.args[0], periods.value
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in WINDOW_FUNCTIONS:
+            name = node.func.id
+            expected = 1 if name == "running_sum" else 2
+            if not grouped or len(node.args) != expected or node.keywords:
+                raise ExpressionError("Window function needs an aggregate and a valid window size", node)
+            periods = 0
+            if expected == 2:
+                size = node.args[1]
+                if not isinstance(size, ast.Constant) or type(size.value) is not int or not 1 <= size.value <= 100:
+                    raise ExpressionError("Window size must be an integer from 1 to 100", size)
+                periods = size.value
+            node, window = node.args[0], (name, periods)
         output = self.visit(node, grouped)
         if output.kind is None:
             raise ExpressionError("Expression needs a known result type", node)
-        if window is not None:
+        if window is not None and window[0] != "lag":
             require(output, "number", node)
-            output = Fragment(output.sql, "number", output.parameters)
+            if window[0] == "moving_avg":
+                output = Fragment(output.sql, "number", output.parameters)
         return output, window
 
     def visit(self, node, grouped):
@@ -152,9 +161,25 @@ class Compiler:
             kind = "integer" if name in {"count", "distinct_count"} else "number" if name == "avg" else item.kind
             sql = f"COUNT(DISTINCT {item.sql})" if name == "distinct_count" else f"{name.upper()}({item.sql})"
             return call_sql(sql, (item,), kind)
-        if name not in FUNCTIONS or name == "moving_avg":
+        if name not in FUNCTIONS or name in WINDOW_FUNCTIONS:
             raise ExpressionError("Function is outside the allowed expression syntax", node)
+        if name == "date_value" and len(node.args) == 1:
+            argument = node.args[0]
+            if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+                try:
+                    if date.fromisoformat(argument.value).isoformat() == argument.value:
+                        return Fragment("CAST(? AS DATE)", "date", (argument.value,))
+                except ValueError:
+                    pass
+            raise ExpressionError("Use an ISO date literal YYYY-MM-DD", argument)
         items = [self.visit(item, grouped) for item in node.args]
+        if name == "days_between" and len(items) == 2:
+            start, end = items
+            require(start, "date", node)
+            require(end, "date", node)
+            if self.dialect == "duckdb":
+                return call_sql(f"DATE_DIFF('day', {start.sql}, {end.sql})", items, "integer")
+            return call_sql(f"DATEDIFF({end.sql}, {start.sql})", [end, start], "integer")
         if name in SCALAR_FUNCTIONS and len(items) == 1:
             expected, output = SCALAR_FUNCTIONS[name]
             require(items[0], expected, node)

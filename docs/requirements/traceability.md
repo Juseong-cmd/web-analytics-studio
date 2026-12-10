@@ -13,7 +13,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-DATA-007 | Verified | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-DATA-008 | Verified | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-DATA-009 | Verified | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-DATA-010 | In Progress | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
+| REQ-DATA-010 | Verified | [명세](../specifications/p1-release.md) | 0009 | [구현](../../backend/app/uploads.py) | [검증](../testing/p1-release-results.md) |
 | REQ-DATA-011 | Verified | [명세](../specifications/analysis.md) | 0009 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-DATA-012 | Implemented | [명세](../specifications/federated-query.md) | 0004 / 0009 | [Impala Adapter](../../backend/app/query/engines.py) | [검증](../testing/query-foundation.md) |
 | REQ-WORK-001 | Verified | [명세](../ux/workspace.md) | 0015 | [구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
@@ -50,7 +50,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PROP-011 | Implemented | [명세](../ux/workspace.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PROP-012 | Implemented | [명세](../ux/workspace.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PROP-013 | Implemented | [명세](../ux/workspace.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-PROP-014 | In Progress | [명세](../ux/workspace.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
+| REQ-PROP-014 | Implemented | [명세](../specifications/p1-release.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [검증](../testing/p1-release-results.md) |
 | REQ-PROP-015 | Implemented | [명세](../ux/workspace.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PROP-016 | Verified | [명세](../ux/workspace.md) | 0005 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-FILTER-001 | Verified | [명세](../specifications/analysis.md) | 0007 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
@@ -89,11 +89,11 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-SEC-003 | In Progress | [명세](../security/threat-model.md) | 0012 / 0013 | [인가 경계](../../backend/app/main.py) | [조회 기반 검증](../testing/query-foundation.md) |
 | REQ-SEC-004 | Verified | [명세](../security/threat-model.md) | 0012 / 0013 | [구현](../../backend/app/document_routes.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-SEC-005 | Verified | [명세](../security/threat-model.md) | 0012 / 0013 | [구현](../../backend/app/document_routes.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-SEC-006 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
+| REQ-SEC-006 | Verified | [명세](../specifications/p1-release.md) | 0008 / 0012 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/p1-release-results.md) |
 | REQ-SEC-007 | In Progress | [명세](../security/threat-model.md) | 0012 / 0013 | [쿼리 계획](../../backend/app/query/planner.py) | [조회 기반 검증](../testing/query-foundation.md) |
 | REQ-SEC-008 | Implemented | [명세](../security/threat-model.md) | 0012 / 0013 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-SEC-009 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
-| REQ-SEC-010 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
+| REQ-SEC-010 | Implemented | [명세](../specifications/p1-release.md) | 0004 / 0012 | [구현](../../backend/app/query/engines.py) | [검증](../testing/p1-release-results.md) |
 | REQ-SEC-011 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-012 | Implemented | [명세](../specifications/federated-query.md) | 0013 | [자격 증명 검증기](../../backend/app/identity.py) | [검증](../testing/query-foundation.md) |
 | REQ-UX-001 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
@@ -146,26 +146,26 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-ADV-005 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-006 | Implemented | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-007 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-ADV-008 | Implemented | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
+| REQ-ADV-008 | Verified | [명세](../specifications/p1-release.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/p1-release-results.md) |
 | REQ-ADV-009 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0008 | [구현](../../backend/app/query/expressions.py) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-ADV-010 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
+| REQ-ADV-010 | Verified | [명세](../specifications/p1-release.md) | 0008 / 0015 | [구현](../../frontend/src/analysis/QueryProperties.tsx) | [검증](../testing/p1-release-results.md) |
 | REQ-ADV-011 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-012 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-013 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-014 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-ADV-015 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
+| REQ-ADV-015 | Verified | [명세](../specifications/p1-release.md) | 0006 / 0015 | [구현](../../frontend/src/analysis/TextWidgets.tsx) | [검증](../testing/p1-release-results.md) |
 | REQ-ADV-016 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-ADV-017 | Approved | [명세](../roadmap/progress.md) | 0008 | — | — |
+| REQ-ADV-017 | Verified | [명세](../specifications/p1-release.md) | 0007 / 0013 | [구현](../../backend/app/document_routes.py) | [검증](../testing/p1-release-results.md) |
 | REQ-ADV-018 | Verified | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
-| REQ-ADV-019 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../backend/app/uploads.py) | [워크스페이스 검증](../testing/workspace-results.md) |
+| REQ-ADV-019 | Verified | [명세](../specifications/p1-release.md) | 0009 | [구현](../../backend/app/uploads.py) | [검증](../testing/p1-release-results.md) |
 | REQ-ADV-020 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../frontend/src/analysis/DataCanvas.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-ADV-021 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-022 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-023 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-024 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-ADV-025 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/AdvancedChart.tsx) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-ADV-026 | Implemented | [명세](../specifications/advanced-analysis-collaboration.md) | 0005 / 0014 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-ADV-027 | Implemented | [명세](../roadmap/progress.md) | 0008 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [워크스페이스 검증](../testing/workspace-results.md) |
+| REQ-ADV-026 | Verified | [명세](../specifications/p1-release.md) | 0005 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [검증](../testing/p1-release-results.md) |
+| REQ-ADV-027 | Verified | [명세](../specifications/p1-release.md) | 0005 / 0013 | [구현](../../frontend/src/analysis/VisualizationPanel.tsx) | [검증](../testing/p1-release-results.md) |
 | REQ-PLAT-001 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-002 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-003 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |

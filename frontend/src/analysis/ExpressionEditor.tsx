@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { checkExpression, type Column, type ExpressionAdvice, type Visualization } from "./api";
 
-export function ExpressionEditor({ token, columns, chart, change }: {
-  token: string; columns: Column[]; chart: Visualization; change: (chart: Visualization) => void;
+export function ExpressionEditor({ token, columns, chart, reusable, change }: {
+  token: string; columns: Column[]; chart: Visualization; reusable: Visualization[]; change: (chart: Visualization) => void;
 }) {
   const formulaId = useId();
   const query = chart.query;
@@ -14,13 +14,14 @@ export function ExpressionEditor({ token, columns, chart, change }: {
   const [checked, setChecked] = useState<{ formula: string; mode: typeof mode; advice: ExpressionAdvice }>();
   const [error, setError] = useState("");
   const grouped = mode === "aggregate";
-  const calculationKey = JSON.stringify(calculations);
+  const prefix = !grouped && editing ? calculations.slice(0, calculations.findIndex((item) => item.name === name)) : calculations;
+  const calculationKey = JSON.stringify(prefix);
   useEffect(() => {
     setChecked(undefined);
     setError("");
     const controller = new AbortController();
     const timer = window.setTimeout(() =>
-      void checkExpression(token, controller.signal, query, formula.trim() || "1", grouped).then((advice) => {
+      void checkExpression(token, controller.signal, { ...query, calculations: prefix }, formula.trim() || "1", grouped).then((advice) => {
         if (!controller.signal.aborted) setChecked({ formula, mode, advice });
       }).catch((failure: Error) => {
         if (!controller.signal.aborted) setError(failure.message);
@@ -43,7 +44,8 @@ export function ExpressionEditor({ token, columns, chart, change }: {
   function remove(column: string) {
     if ([query.group_by, query.split_by, query.shape_by, query.size_by, query.measure, query.comparison_measure,
          chart.drill?.next_column, ...query.filters.map((item) => item.column)].includes(column) ||
-        query.expression?.match(/[A-Za-z_][A-Za-z0-9_]*/g)?.includes(column)) {
+        (query.expression?.match(/[A-Za-z_][A-Za-z0-9_]*/g)?.includes(column) ||
+         calculations.some((item) => item.name !== column && item.formula.match(/[A-Za-z_][A-Za-z0-9_]*/g)?.includes(column)))) {
       setError("Remove references to this column before removing it.");
       return;
     }
@@ -52,6 +54,15 @@ export function ExpressionEditor({ token, columns, chart, change }: {
 
   return <details>
     <summary>Calculations</summary>
+    {reusable.length > 0 && !calculations.length && <label>Reuse calculated columns
+      <select value="" onChange={(event) => {
+        const source = reusable.find((item) => item.id === event.target.value);
+        if (source?.query.calculations) change({ ...chart, query: { ...query, calculations: source.query.calculations } });
+      }}>
+        <option value="">Copy from a visualization</option>
+        {reusable.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select>
+    </label>}
     <label>Calculation type<select value={mode} onChange={(event) => {
       const next = event.target.value as typeof mode;
       setMode(next);
@@ -67,7 +78,7 @@ export function ExpressionEditor({ token, columns, chart, change }: {
     <textarea id={formulaId} value={formula} maxLength={1024} rows={4} onChange={(event) => setFormula(event.target.value)} />
     <label>Insert column<select value="" onChange={(event) => setFormula((raw) => raw + event.target.value)}>
       <option value="">Choose a column</option>
-      {(advice?.columns ?? [...columns.map((column) => column.id), ...(grouped ? calculations.map((item) => item.name) : [])])
+      {(advice?.columns ?? [...columns.map((column) => column.id), ...prefix.map((item) => item.name)])
         .map((column) => <option key={column}>{column}</option>)}
     </select></label>
     {advice?.functions.length ? <label>Insert function<select value="" onChange={(event) => setFormula((raw) => raw + event.target.value + "(")}>

@@ -1,6 +1,6 @@
-# 시스템 아키텍처 초안
+# 시스템 아키텍처
 
-React·TypeScript·Vite와 FastAPI는 확정된 기술 스택이다. 아래 분석 경계와 저장 구조는 ADR 승인 후 구현한다. 현재 구현한 경계는 Vite에서 FastAPI 상태 점검에 연결하는 개발용 구성이다.
+React·TypeScript·Vite와 FastAPI는 확정된 기술 스택이다. 분석 경계와 저장 구조는 아래와 같다. 운영에서는 FastAPI가 빌드된 프런트엔드와 API를 같은 출처에서 제공할 수 있다.
 
 ```mermaid
 flowchart LR
@@ -59,3 +59,20 @@ sequenceDiagram
 ## 편집 및 저장 구현
 
 브라우저의 분석 문서가 페이지와 시각화, 필터, 차트 표시 상태를 관리한다. API는 사용자·리비전을 조건으로 현재 문서와 이력 스냅샷을 PostgreSQL에 원자적으로 저장한다. 업로드는 소유자 경로의 불변 Parquet 스냅샷으로 정규화된다. Impala와 로컬 DuckDB 조회는 구조화된 분석 계약을 사용한다. [상세 계약](../specifications/workspace-persistence.md)
+
+## 관계의 필터·Marking 흐름
+
+```mermaid
+sequenceDiagram
+  participant UI as 워크스페이스
+  participant API as 분석 API
+  participant Q as Query Service
+  UI->>API: 대상 쿼리 및 원본 필터·선택
+  API->>API: 문서와 두 데이터셋의 컬럼 인가
+  API->>Q: 원본 키별 집계 및 제한 확인
+  Q-->>API: 타입이 확인된 키 집합
+  API->>Q: 대상 키 조건과 원천 범위로 집계
+  Q-->>UI: 대상 결과 또는 범위 오류
+```
+
+스냅샷의 재적재는 호환 컬럼을 검증한 후 새 버전에 발행한다. 원래 문서 리비전은 기존 스냅샷을 계속 참조한다. [P0·P1 명세](../specifications/p1-release.md) · [배포 절차](../roadmap/deploy-p1.md)

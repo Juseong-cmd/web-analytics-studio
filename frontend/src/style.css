@@ -153,3 +153,11 @@ a { color: #195b61; }
 .sharing-panel form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
 .sharing-panel li { margin-block: .35rem; }
 .locked-visualization { padding: .8rem; }
+
+.text-widget { padding: .8rem; overflow-wrap: anywhere; }
+.text-widget h3 { margin-top: 0; }
+.text-widget p { white-space: pre-wrap; }
+.text-widget textarea { display: block; width: min(100%, 42rem); }
+
+[data-tone="green"] { background: #d9eddd; color: #1d422d; }
+[data-tone="blue"] { background: #dbe9f6; color: #1b3754; }
