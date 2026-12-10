@@ -16,3 +16,5 @@ npm --prefix frontend run test:e2e
 ```
 
 백업 복구 테스트에는 `WAS_TEST_POSTGRES_DSN` 및 `WAS_TEST_BACKUP_BIN`을 지정한다. 후자는 `pg_dump`, `pg_restore`의 디렉터리다. 실제 운영 경보 수집, 백업 보관 매체 및 복구 시간 목표는 운영 환경 검증 범위다. [운영 절차](../roadmap/operations-runbook.md) · [PostgreSQL 복구 문서](https://www.postgresql.org/docs/current/app-pgrestore.html)
+
+PostgreSQL CI 작업은 테스트 DB와 같은 고정 이미지로 PostgreSQL 백업 클라이언트를 실행한다. 실제 백업·복구 테스트가 임시 디렉터리의 합성 파일과 두 개의 테스트 데이터베이스를 검증한다. 운영 데이터베이스 및 보관소 연결은 배포 환경에서 검증한다. [CI 구성](../../.github/workflows/ci.yml)
