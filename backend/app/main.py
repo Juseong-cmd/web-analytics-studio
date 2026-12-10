@@ -8,7 +8,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from .document_routes import add_document_routes, document_errors, validate_relationship
-from .documents import AnalysisSpec
+from .documents import AnalysisSpec, PostgresDocuments
+from .document_admin import add_document_admin_routes
 from .identity import DenyIdentity, IdentityError, IdentityVerifier
 from .query.expressions import AGGREGATES, FUNCTIONS, WINDOW_FUNCTIONS, Compiler, ExpressionError
 from .query.models import ExpressionAdvice, ExpressionCheck, DatasetSummary, FilterSpec, Principal, QueryResponse, QuerySpec, RowQuery, RowResult
@@ -22,7 +23,10 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
-def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines=None, documents=None, uploads=None, example=None) -> FastAPI:
+def create_app(
+    *, verifier: IdentityVerifier | None = None, grants=None, engines=None, documents=None,
+    uploads=None, example=None, operator_group=None, auditor_group=None,
+) -> FastAPI:
     app = FastAPI(title="Web Analytics Studio", version="0.1.0")
     app.add_middleware(LimitJsonRequests)
     app.add_middleware(OperationsLog)
@@ -154,6 +158,10 @@ def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines
             raise HTTPException(503, "Query temporarily unavailable") from None
 
     add_document_routes(app, caller, catalog, documents)
+    if operator_group is not None or auditor_group is not None:
+        if not isinstance(documents, PostgresDocuments):
+            raise ValueError("Document administration requires PostgreSQL")
+        add_document_admin_routes(app, caller, catalog, documents, operator_group, auditor_group)
     if uploads is not None:
         from .uploads import add_upload_routes
         add_upload_routes(app, caller, uploads)

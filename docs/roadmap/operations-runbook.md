@@ -34,3 +34,17 @@ python scripts/operations_backup.py restore ./backups/backup-001 --upload-root .
 - 파일 데이터 원본 및 이전 버전에서 **Data freshness**를 열 수 있다. 분석에 사용 중인 버전의 발행 시각, 최신 성공 시각, 최근 20건의 시도 상태를 표시한다. 최신 파일이 발행된 후 **Use latest snapshot**으로 참조 버전을 바꾼다.
 - 외부 오케스트레이터가 파일을 갱신할 경우 기존 인증 방법으로 `POST /api/v1/datasets/upload`를 호출하고 `X-Refresh-Dataset`에 소유한 기존 데이터셋을 넣는다. 입력 거절 상태는 형식을 수정해 다시 실행한다. 응답이 유실된 경우 `GET /api/v1/datasets/{id}/refresh-history`에서 성공 여부를 확인하고 새 실행을 결정한다.
 - 성공 기록이 쓰이기 전에 중단됐어도 파일 스냅샷이 발행됐으면 성공을 복원한다. 시작 상태만 남고 발행된 스냅샷이 없는 건은 운영 로그와 스케줄러 실행 이력에서 확인한다. 최신 외부 원천 시점은 등록의 선택적인 `source_as_of`에 시간대 포함 타임스탬프로 전달한다.
+
+## 문서 운영자와 감사 조회자
+
+외부 연계의 서명된 그룹 클레임을 사용한다. 배포 설정 파일에서 아래 키를 추가하고 상위 플랫폼에서 해당 그룹을 운영한다. 예시 그룹 이름은 배포 환경의 실제 그룹과 맞춘다. 문서 운영 기능을 활성화하려면 PostgreSQL이 필요하다.
+
+```json
+{
+  "groups_claim": "groups",
+  "document_operator_group": "analytics-document-operators",
+  "document_auditor_group": "analytics-document-auditors"
+}
+```
+
+운영자는 문서 링크의 UUID로 관리 정보를 조회하고, 확인한 소유자와 리비전을 이관 요청에 넣는다. 감사 조회자는 발급자 단위 이벤트를 검토한다. 인증 자격은 상위 플랫폼이 발급한 짧은 수명의 액세스 토큰을 사용한다. 경로와 본문 예시는 [문서 운영 계약](../specifications/document-operations.md)에 있다.

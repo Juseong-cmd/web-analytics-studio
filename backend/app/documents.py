@@ -362,6 +362,10 @@ class PostgresDocuments:
                 )
             """)
             connection.execute("""
+                CREATE INDEX IF NOT EXISTS analysis_share_audit_issuer_sequence
+                ON analysis_share_audit (issuer, sequence DESC)
+            """)
+            connection.execute("""
                 INSERT INTO analysis_document_revisions (id, revision, analysis)
                 SELECT id, revision, analysis FROM analysis_documents
                 ON CONFLICT DO NOTHING
@@ -496,6 +500,67 @@ class PostgresDocuments:
             """, (identifier, kind, target))
             if deleted.rowcount:
                 self._audit(connection, actor, identifier, "revoke", kind, target, {})
+
+    @staticmethod
+    def _managed_row(connection, actor, identifier, *, write=False):
+        lock = " FOR UPDATE" if write else " FOR SHARE"
+        row = connection.execute("""
+            SELECT subject, revision FROM analysis_documents
+            WHERE issuer = %s AND id = %s
+        """ + lock, (actor.issuer, identifier)).fetchone()
+        if row is None:
+            raise DocumentMissing
+        return row
+
+    def managed_document(self, actor, identifier):
+        with self._connect() as connection:
+            owner, revision = self._managed_row(connection, actor, identifier)
+            return owner, revision, self._listed_shares(connection, identifier)
+
+    def transfer_document(self, actor, identifier, request, validate_recipient):
+        with self._connect() as connection:
+            owner, revision = self._managed_row(connection, actor, identifier, write=True)
+            if owner != request.expected_owner or revision != request.expected_revision:
+                raise RevisionConflict
+            row = connection.execute(
+                "SELECT id, revision, analysis FROM analysis_documents WHERE id = %s", (identifier,)
+            ).fetchone()
+            recipient = Principal(actor.issuer, request.new_owner)
+            has_datasets = validate_recipient(recipient, self._document(row).analysis)
+            if not has_datasets and connection.execute("""
+                SELECT 1 FROM analysis_documents
+                WHERE issuer = %s AND subject = %s LIMIT 1
+            """, (recipient.issuer, recipient.subject)).fetchone() is None:
+                raise DocumentForbidden
+            updated = connection.execute("""
+                UPDATE analysis_documents SET subject = %s, revision = revision + 1
+                WHERE id = %s RETURNING id, revision, analysis
+            """, (recipient.subject, identifier)).fetchone()
+            self._snapshot(connection, updated)
+            self._audit(connection, actor, identifier, "transfer", "owner", recipient.subject,
+                        {"previous_owner": owner, "reason": request.reason})
+
+    def revoke_managed_share(self, actor, identifier, request):
+        with self._connect() as connection:
+            self._managed_row(connection, actor, identifier, write=True)
+            deleted = connection.execute("""
+                DELETE FROM analysis_document_shares WHERE id = %s AND kind = %s AND target = %s
+            """, (identifier, request.kind, request.target))
+            if deleted.rowcount:
+                self._audit(connection, actor, identifier, "revoke", request.kind, request.target,
+                            {"reason": request.reason})
+
+    def document_events(self, actor, limit, before):
+        query = """
+            SELECT sequence, id, actor, action, kind, target, recorded_at, details
+            FROM analysis_share_audit WHERE issuer = %s
+        """
+        parameters = [actor.issuer]
+        if before is not None:
+            query += " AND sequence < %s"
+            parameters.append(before)
+        with self._connect() as connection:
+            return connection.execute(query + " ORDER BY sequence DESC LIMIT %s", (*parameters, limit)).fetchall()
 
     @staticmethod
     def _audit(connection, actor, identifier, action, kind, target, details):
