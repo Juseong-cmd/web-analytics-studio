@@ -55,3 +55,7 @@ sequenceDiagram
 ## 외부 조회와 사용자 경계
 
 분석 서비스의 Query Planner는 데이터셋 등록 정보에 따라 외부 Impala Adapter 또는 로컬 DuckDB Adapter를 선택한다. 문서 리비전과 사용자 소유권은 PostgreSQL 메타데이터의 책임이다. 상위 서비스가 수행한 인증은 별도 자격 증명 검증 경계를 통과한다. [상세 연동 명세](../specifications/federated-query.md)
+
+## 편집 및 저장 구현
+
+브라우저의 분석 문서가 페이지와 시각화, 필터, 차트 표시 상태를 관리한다. API는 사용자·리비전을 조건으로 현재 문서와 이력 스냅샷을 PostgreSQL에 원자적으로 저장한다. 업로드는 소유자 경로의 불변 Parquet 스냅샷으로 정규화된다. Impala와 로컬 DuckDB 조회는 구조화된 분석 계약을 사용한다. [상세 계약](../specifications/workspace-persistence.md)

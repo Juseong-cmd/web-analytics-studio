@@ -1,0 +1,574 @@
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { editColumnType, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
+  type AnalysisSpec, type AnalysisSummary, type Capabilities, type Cell, type Dataset, type Filter, type Kind, type Visualization } from "./api";
+import { DataCanvas } from "./DataCanvas";
+import { FilterProperties, QueryProperties } from "./QueryProperties";
+import { type Marks, VisualizationPanel } from "./VisualizationPanel";
+
+function createChart(dataset: Dataset): Visualization {
+  return { id: crypto.randomUUID(), title: dataset.title, kind: "bar", span: 2,
+    query: { dataset_id: dataset.id, group_by: dataset.columns[0]?.id ?? null,
+      aggregation: "count_rows", measure: null, filters: [], limit: 50 } };
+}
+
+function newAnalysis(dataset: Dataset): AnalysisSpec {
+  return { schema_version: 1, title: "Untitled analysis",
+    pages: [{ id: crypto.randomUUID(), title: "Page 1", visualizations: [createChart(dataset)] }] };
+}
+
+function download(analysis: AnalysisSpec) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(analysis, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "analysis.json";
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type History = { past: AnalysisSpec[]; draft: AnalysisSpec; future: AnalysisSpec[] };
+const resetHistory = (draft: AnalysisSpec): History => ({ past: [], draft, future: [] });
+
+export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
+  datasets: Dataset[]; token: string; capabilities: Capabilities; onUpload: (dataset: Dataset) => void;
+}) {
+  const [history, setHistory] = useState(() => resetHistory(newAnalysis(datasets[0])));
+  const { draft, past, future } = history;
+  const [current, setCurrent] = useState<AnalysisDocument>();
+  const [documents, setDocuments] = useState<AnalysisSummary[]>([]);
+  const [pageId, setPageId] = useState("");
+  const [chartId, setChartId] = useState("");
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const [showProperties, setShowProperties] = useState(true);
+  const [showData, setShowData] = useState(true);
+  const [propertiesWidth, setPropertiesWidth] = useState(210);
+  const [typeColumn, setTypeColumn] = useState("");
+  const [columnKind, setColumnKind] = useState<Kind>("text");
+  const [revisions, setRevisions] = useState<number[]>([]);
+  const [previewRevision, setPreviewRevision] = useState("");
+  const [propertyName, setPropertyName] = useState("");
+  const [propertyColumn, setPropertyColumn] = useState("");
+  const [propertyValue, setPropertyValue] = useState("");
+  const [schemeName, setSchemeName] = useState("");
+  const [markSchemes, setMarkSchemes] = useState(["Default"]);
+  const [markScheme, setMarkScheme] = useState("Default");
+  const [markName, setMarkName] = useState("");
+  const [marks, setMarks] = useState<Record<string, Record<string, Marks | undefined>>>({});
+  const requests = useRef(new Map<string, AbortController>());
+  const [runs, setRuns] = useState<Record<string, number>>({});
+  const editor = useRef<HTMLDivElement>(null);
+  const dragId = useRef<string | undefined>(undefined);
+  const pending = useRef<AbortController | undefined>(undefined);
+
+  const page = draft.pages.find((item) => item.id === pageId) ?? draft.pages[0];
+  const active = page.visualizations.find((item) => item.id === chartId) ?? page.visualizations[0];
+  const dataset = datasets.find((item) => item.id === active?.query.dataset_id);
+  const schemes = draft.filter_schemes ?? [];
+  const availableSchemes = schemes.filter((scheme) => scheme.dataset_id === dataset?.id);
+  const properties = draft.properties ?? [];
+  const availableProperties = properties.filter((item) => item.dataset_id === dataset?.id);
+  const boundProperty = properties.find((item) => item.id === active?.property_id);
+  const titleDirty = current ? JSON.stringify(draft) !== JSON.stringify(current.analysis) : !!past.length;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    if (capabilities.documents) listDocuments(token, controller.signal).then(setDocuments).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message);
+    });
+    return () => {
+      controller.abort();
+      pending.current?.abort();
+    };
+  }, [token, capabilities.documents]);
+
+  useEffect(() => {
+    if (!current) { setRevisions([]); return; }
+    const controller = new AbortController();
+    listRevisions(token, current.id, controller.signal).then((items) => {
+      if (!controller.signal.aborted) setRevisions(items);
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message);
+    });
+    return () => controller.abort();
+  }, [current, token]);
+
+  function resetMarkRequests() {
+    requests.current.forEach((controller) => controller.abort());
+    requests.current.clear();
+  }
+
+  function edit(change: (analysis: AnalysisSpec) => AnalysisSpec) {
+    setHistory((before) => ({ past: [...before.past.slice(-49), before.draft], draft: change(before.draft), future: [] }));
+  }
+
+  function undo() {
+    setHistory((before) => {
+      if (!before.past.length) return before;
+      return { past: before.past.slice(0, -1), draft: before.past[before.past.length - 1], future: [before.draft, ...before.future] };
+    });
+    setEpoch((value) => value + 1);
+  }
+
+  function redo() {
+    setHistory((before) => {
+      if (!before.future.length) return before;
+      return { past: [...before.past, before.draft], draft: before.future[0], future: before.future.slice(1) };
+    });
+    setEpoch((value) => value + 1);
+  }
+
+  function editCharts(change: (items: Visualization[]) => Visualization[]) {
+    edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
+      item.id === page.id ? { ...item, visualizations: change(item.visualizations) } : item) }));
+  }
+
+  function editChart(chart: Visualization) {
+    editCharts((items) => items.map((item) => item.id === chart.id ? chart : item));
+  }
+
+  function reset(newDraft: AnalysisSpec, record?: AnalysisDocument) {
+    setHistory(resetHistory(newDraft));
+    setCurrent(record);
+    setPageId("");
+    setChartId("");
+    setPreviewRevision("");
+    resetMarkRequests();
+    setMarks({});
+    setMarkScheme("Default");
+    setMarkSchemes(["Default"]);
+    setEpoch((value) => value + 1);
+  }
+
+  function updateList(record: AnalysisDocument) {
+    setDocuments((items) => [
+      ...items.filter((item) => item.id !== record.id),
+      { id: record.id, revision: record.revision, title: record.analysis.title },
+    ]);
+  }
+
+  async function persist(duplicate = false) {
+    setBusy(true);
+    setError("");
+    try {
+      const spec = duplicate ? { ...draft, title: "Copy of " + draft.title.slice(0, 110) } : draft;
+      const record = await saveDocument(token, spec, duplicate ? undefined : current);
+      updateList(record);
+      if (duplicate) reset(record.analysis, record);
+      else setCurrent(record);
+      setInfo(`Saved revision ${record.revision}`);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function open(id: string) {
+    if (!id) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const document = await loadDocument(token, id, controller.signal);
+      if (controller.signal.aborted) return;
+      reset(document.analysis, document);
+      updateList(document);
+      setInfo(`Opened revision ${document.revision}`);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError((failure as Error).message);
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  async function restoreRevision() {
+    if (!current || !previewRevision) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const version = await getRevision(token, current.id, Number(previewRevision), controller.signal);
+      if (controller.signal.aborted) return;
+      edit(() => version.analysis);
+      setEpoch((value) => value + 1);
+      setInfo(`Loaded revision ${version.revision} as a draft`);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError((failure as Error).message);
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  function parseProperty(kind: Kind, raw: string): Cell {
+    if (!raw.trim()) return null;
+    if (kind === "number" || kind === "integer") {
+      const number = Number(raw);
+      if (!Number.isFinite(number) || (kind === "integer" && !Number.isSafeInteger(number))) {
+        throw new Error("Enter a value matching the property column type.");
+      }
+      return number;
+    }
+    if (kind === "boolean") {
+      if (raw !== "true" && raw !== "false") throw new Error("Enter true or false.");
+      return raw === "true";
+    }
+    if (kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new Error("Enter a date as YYYY-MM-DD.");
+    return raw;
+  }
+
+  function setProperty(update: boolean, raw = propertyValue) {
+    if (!dataset || !active) return;
+    const existing = update ? boundProperty : undefined;
+    const column = dataset.columns.find((item) => item.id === (existing?.column ?? propertyColumn));
+    if (!column || (!existing && !propertyName.trim())) return;
+    try {
+      const value = parseProperty(column.kind, raw);
+      const property = existing ? { ...existing, value } : {
+        id: crypto.randomUUID(), title: propertyName.trim(), dataset_id: dataset.id, column: column.id, value,
+      };
+      edit((analysis) => ({ ...analysis, properties: [
+        ...(analysis.properties ?? []).filter((item) => item.id !== property.id), property,
+      ] }));
+      setError("");
+      setPropertyName("");
+      setPropertyValue("");
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  }
+
+  async function importDocument(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("Analysis JSON exceeds 2 MiB.");
+      const spec = JSON.parse(await file.text()) as AnalysisSpec;
+      const document = await saveDocument(token, spec);
+      reset(document.analysis, document);
+      updateList(document);
+      setInfo("Imported analysis");
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function replaceSource(next: Dataset) {
+    if (!active) return;
+    const replacement = createChart(next);
+    editChart({ ...replacement, id: active.id, title: active.title, span: active.span, height: active.height });
+    setEpoch((value) => value + 1);
+  }
+
+  async function convertColumn() {
+    if (!dataset || !typeColumn) return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await editColumnType(token, dataset.id, typeColumn, columnKind);
+      onUpload(next);
+      replaceSource(next);
+      setTypeColumn("");
+      setInfo(`Registered ${next.title}`);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importData(event: ChangeEvent<HTMLInputElement>, replace = false) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const uploaded = await uploadDataset(token, file);
+      onUpload(uploaded);
+      const chart = createChart(uploaded);
+      if (replace && active) {
+        replaceSource(uploaded);
+      } else if (page.visualizations.length < 20) {
+        editCharts((items) => [...items, chart]);
+        setChartId(chart.id);
+      }
+      setInfo(`Registered ${uploaded.title}`);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function move(id: string, target: number) {
+    const index = page.visualizations.findIndex((item) => item.id === id);
+    if (target < 0 || target >= page.visualizations.length || index < 0 || index === target) return;
+    editCharts((items) => {
+      const next = [...items];
+      next.splice(target, 0, next.splice(index, 1)[0]);
+      return next;
+    });
+  }
+
+  return <div ref={editor} className="workspace-editor" onKeyDown={(event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z" ||
+        (event.target as HTMLElement).matches("input,textarea,[contenteditable]")) return;
+    event.preventDefault();
+    if (event.shiftKey) redo(); else undo();
+  }}>
+    <div className="workspace-toolbar">
+      <label>Analysis title<input value={draft.title} maxLength={120}
+        onChange={(event) => edit((analysis) => ({ ...analysis, title: event.target.value }))} /></label>
+      <label>Open analysis<select value={current?.id ?? ""} disabled={busy || !capabilities.documents} onChange={(event) => void open(event.target.value)}>
+        <option value="">Choose a saved analysis</option>
+        {documents.map((document) => <option key={document.id} value={document.id}>{document.title}</option>)}
+      </select></label>
+      <button type="button" disabled={busy} onClick={() => { reset(newAnalysis(datasets[0])); setInfo(""); }}>New analysis</button>
+      {capabilities.example && <button type="button" disabled={busy} onClick={() => {
+        setBusy(true);
+        setError("");
+        void getExample(token).then((example) => { reset(example); setInfo("Loaded example analysis"); })
+          .catch((failure: Error) => setError(failure.message)).finally(() => setBusy(false));
+      }}>Load example workspace</button>}
+      <button type="button" disabled={busy || !capabilities.documents || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
+      <button type="button" disabled={busy || !capabilities.documents || !draft.title.trim()} onClick={() => void persist(true)}>Duplicate analysis</button>
+      <button type="button" onClick={() => download(draft)}>Export JSON</button>
+      {current && revisions.length > 1 && <>
+        <label>Version history<select value={previewRevision} onChange={(event) => setPreviewRevision(event.target.value)}>
+          <option value="">Choose a previous revision</option>
+          {revisions.filter((revision) => revision !== current.revision).map((revision) =>
+            <option key={revision} value={revision}>Revision {revision}</option>)}
+        </select></label>
+        <button type="button" disabled={busy || !previewRevision} onClick={() => void restoreRevision()}>Restore as draft</button>
+      </>}
+      <label>Import analysis JSON<input type="file" accept=".json" disabled={busy || !capabilities.documents} onChange={importDocument} /></label>
+      {capabilities.uploads && <><label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy}
+        onChange={(event) => void importData(event)} /></label>
+      <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active}
+        onChange={(event) => void importData(event, true)} /></label></>}
+      <label>Marking scheme
+        <select aria-label="Marking scheme" value={markScheme} onChange={(event) => { resetMarkRequests(); setMarkScheme(event.target.value); }}>
+          {markSchemes.map((scheme) => <option key={scheme}>{scheme}</option>)}
+        </select>
+      </label>
+      <label>New marking name<input value={markName} maxLength={60} onChange={(event) => setMarkName(event.target.value)} /></label>
+      <button type="button" disabled={!markName.trim() || markSchemes.includes(markName.trim()) || markSchemes.length >= 10}
+        onClick={() => {
+          resetMarkRequests();
+          setMarkSchemes([...markSchemes, markName.trim()]);
+          setMarkScheme(markName.trim());
+          setMarkName("");
+        }}>Add marking scheme</button>
+      <button type="button" disabled={!past.length} onClick={undo}>Undo</button>
+      <button type="button" disabled={!future.length} onClick={redo}>Redo</button>
+      <button type="button" onClick={() => setShowData(!showData)}>{showData ? "Hide data panel" : "Show data panel"}</button>
+      <button type="button" onClick={() => setShowProperties(!showProperties)}>{showProperties ? "Hide properties" : "Show properties"}</button>
+      <button type="button" onClick={() => {
+        const toggle = document.fullscreenElement ? document.exitFullscreen() : editor.current?.requestFullscreen();
+        void toggle?.catch(() => setError("Fullscreen is unavailable."));
+      }}>Toggle fullscreen</button>
+    </div>
+    {(info || titleDirty) && <p>{info}{titleDirty && " · Unsaved changes"}</p>}
+    {error && <p role="alert">{error}</p>}
+    <nav aria-label="Analysis pages" className="workspace-tabs">
+      {draft.pages.map((item) => <button type="button" key={item.id} aria-current={item.id === page.id ? "page" : undefined}
+        onClick={() => { setPageId(item.id); setChartId(""); }}>{item.title || "Untitled page"}</button>)}
+      <button type="button" disabled={draft.pages.length >= 20} onClick={() => {
+        const next = { id: crypto.randomUUID(), title: `Page ${draft.pages.length + 1}`, visualizations: [] };
+        edit((analysis) => ({ ...analysis, pages: [...analysis.pages, next] }));
+        setPageId(next.id);
+      }}>Add page</button>
+      <button type="button" disabled={draft.pages.length < 2} onClick={() =>
+        edit((analysis) => ({ ...analysis, pages: analysis.pages.filter((item) => item.id !== page.id) }))}>Delete page</button>
+      <label>Page name<input value={page.title} maxLength={120} onChange={(event) =>
+        edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
+          item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
+      <button type="button" disabled={page.visualizations.length >= 20} onClick={() => {
+        const next = createChart(dataset ?? datasets[0]);
+        editCharts((items) => [...items, next]);
+        setChartId(next.id);
+      }}>Add visualization</button>
+    </nav>
+    <div className="analysis-layout" data-sidebars={`${Boolean(showData && dataset)}-${Boolean(showProperties && dataset)}`}
+      style={{ "--properties-width": `${propertiesWidth}px` } as CSSProperties}>
+      {showData && active && dataset && <aside aria-label="Data and filters" className="data-pane">
+        <label className="dataset-picker">Data source
+          <select aria-label="Data source" value={dataset.id} onChange={(event) => {
+            const next = datasets.find((item) => item.id === event.target.value);
+            if (!next) return;
+            replaceSource(next);
+            setTypeColumn("");
+          }}>{datasets.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
+        </label>
+        <DataCanvas key={dataset.id} dataset={dataset} datasets={datasets} token={token} onRegister={onUpload} />
+        {dataset.type_editable && <details className="scheme-controls">
+          <summary>Column data type</summary>
+          <label>Column to convert<select value={typeColumn} onChange={(event) => setTypeColumn(event.target.value)}>
+            <option value="">Choose a column</option>
+            {dataset.columns.map((column) => <option key={column.id} value={column.id}>{column.id} ({column.kind})</option>)}
+          </select></label>
+          <label>Convert to<select value={columnKind} onChange={(event) => setColumnKind(event.target.value as Kind)}>
+            {["text", "integer", "number", "date", "boolean"].map((kind) => <option key={kind}>{kind}</option>)}
+          </select></label>
+          <button type="button" disabled={!typeColumn || busy} onClick={() => void convertColumn()}>Convert column</button>
+        </details>}
+        <div className="scheme-controls">
+          <label>Filtering scheme
+            <select value={active.filter_scheme_id ?? ""} onChange={(event) =>
+              editChart({ ...active, filter_scheme_id: event.target.value || null })}>
+              <option value="">No shared filtering</option>
+              {availableSchemes.map((scheme) => <option key={scheme.id} value={scheme.id}>{scheme.title}</option>)}
+            </select>
+          </label>
+          <label>New scheme name<input value={schemeName} maxLength={120} onChange={(event) => setSchemeName(event.target.value)} /></label>
+          <button type="button" disabled={!schemeName.trim() || !active.query.filters.length || schemes.length >= 20}
+            onClick={() => {
+              edit((analysis) => ({ ...analysis, filter_schemes: [...schemes, {
+                id: crypto.randomUUID(), title: schemeName.trim(), dataset_id: dataset.id, filters: active.query.filters,
+              }] }));
+              setSchemeName("");
+            }}>Save filters as scheme</button>
+        </div>
+        <details className="scheme-controls">
+          <summary>Document properties</summary>
+          <label>Bind property<select value={active.property_id ?? ""} onChange={(event) =>
+            editChart({ ...active, property_id: event.target.value || null })}>
+            <option value="">No bound property</option>
+            {availableProperties.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select></label>
+          {boundProperty && <form key={boundProperty.id + JSON.stringify(boundProperty.value)} onSubmit={(event) => {
+            event.preventDefault();
+            const value = new FormData(event.currentTarget).get("value");
+            if (typeof value === "string") setProperty(true, value);
+          }}>
+            <label>Bound property value<input name="value" maxLength={512} defaultValue={boundProperty.value === null ? "" : String(boundProperty.value)} /></label>
+            <button type="submit">Apply property value</button>
+          </form>}
+          <label>Property name<input value={propertyName} maxLength={120} onChange={(event) => setPropertyName(event.target.value)} /></label>
+          <label>Property column<select value={propertyColumn} onChange={(event) => setPropertyColumn(event.target.value)}>
+            <option value="">Choose a column</option>
+            {dataset.columns.map((column) => <option key={column.id}>{column.id}</option>)}
+          </select></label>
+          <label>Property value<input value={propertyValue} maxLength={512} onChange={(event) => setPropertyValue(event.target.value)} /></label>
+          <button type="button" disabled={!propertyName.trim() || !propertyColumn || properties.length >= 20}
+            onClick={() => setProperty(false)}>Add document property</button>
+        </details>
+        <FilterProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active} token={token} change={editChart} />
+      </aside>}
+      <div className="visualization-grid">
+        {!page.visualizations.length && <p>Add a visualization to this page.</p>}
+        {page.visualizations.map((chart, index) => {
+          const data = datasets.find((item) => item.id === chart.query.dataset_id);
+          const scheme = schemes.find((item) => item.id === chart.filter_scheme_id);
+          const prop = properties.find((item) => item.id === chart.property_id);
+          const filters: Filter[] = [...chart.query.filters, ...(scheme?.filters ?? [])];
+          if (prop) filters.push({ column: prop.column, operator: prop.value === null ? "is_null" : "eq", value: prop.value });
+          let groupBy = chart.query.group_by;
+          if (groupBy && chart.drill?.active) {
+            const kind = data?.columns.find((column) => column.id === groupBy)?.kind;
+            const raw = chart.drill.group;
+            const value = typeof raw === "string" && (kind === "integer" || kind === "number") ? Number(raw) : raw;
+            filters.push({ column: groupBy, operator: value === null ? "is_null" : "eq", value });
+            groupBy = chart.drill.next_column;
+          }
+          const displayChart = { ...chart, query: { ...chart.query, group_by: groupBy, filters } };
+          return <article key={chart.id} data-span={chart.span} data-active={chart.id === active?.id}
+            style={{ "--visualization-height": `${chart.height ?? 270}px` } as CSSProperties}
+            onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+              event.preventDefault();
+              if (dragId.current) move(dragId.current, index);
+              dragId.current = undefined;
+            }}>
+            <div className="chart-toolbar" onContextMenu={(event) => {
+              const menu = event.currentTarget.querySelector("details");
+              if (menu) { event.preventDefault(); menu.open = true; menu.querySelector("summary")?.focus(); }
+            }}>
+              <button type="button" draggable onDragStart={(event) => {
+                dragId.current = chart.id;
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", chart.title);
+              }} onDragEnd={() => { dragId.current = undefined; }} onClick={() => setChartId(chart.id)}
+                aria-pressed={chart.id === active?.id}>Edit {chart.title || "visualization"}</button>
+              {chart.id === active?.id && <label>Visualization title<input value={chart.title} maxLength={120}
+                onChange={(event) => editChart({ ...chart, title: event.target.value })} /></label>}
+              <details>
+                <summary>Visualization actions</summary>
+                <div>
+                  <button type="button" disabled={index === 0} onClick={() => move(chart.id, index - 1)}>Move earlier</button>
+                  <button type="button" disabled={index === page.visualizations.length - 1} onClick={() => move(chart.id, index + 1)}>Move later</button>
+                  <button type="button" onClick={() => editChart({ ...chart, span: chart.span === 2 ? 1 : 2 })}>Toggle width</button>
+                  <label>Chart height<input type="range" min="180" max="500" step="10" value={chart.height ?? 270}
+                    onChange={(event) => editChart({ ...chart, height: Number(event.target.value) })} /></label>
+                  <button type="button" disabled={page.visualizations.length >= 20} onClick={() => {
+                    const copy = { ...chart, id: crypto.randomUUID(), title: "Copy of " + chart.title.slice(0, 110) };
+                    editCharts((items) => [...items, copy]); setChartId(copy.id);
+                  }}>Duplicate visualization</button>
+                  <button type="button" onClick={() => editCharts((items) => items.filter((item) => item.id !== chart.id))}>Delete visualization</button>
+                </div>
+              </details>
+            </div>
+            {data && chart.id === active?.id && chart.kind !== "rows" && <div className="chart-axes">
+              <label>Chart X axis<select value={chart.query.group_by ?? ""} onChange={(event) => {
+                const group = event.target.value || null;
+                const twoGroups = chart.kind === "stacked" || chart.kind === "pivot";
+                const split = twoGroups && chart.query.split_by === group
+                  ? data.columns.find((column) => column.id !== group)?.id
+                  : !group || chart.query.split_by === group ? null : chart.query.split_by;
+                editChart({ ...chart, drill: null, query: { ...chart.query, group_by: group, split_by: split,
+                  shape_by: !group || chart.query.shape_by === group || chart.query.shape_by === split ? null : chart.query.shape_by } });
+              }}>
+                {chart.kind !== "stacked" && chart.kind !== "pivot" && <option value="">Entire dataset</option>}
+                {data.columns.map((column) => <option key={column.id}>{column.id}</option>)}
+              </select></label>
+              {chart.query.aggregation !== "count_rows" && <label>Chart Y axis
+                <select value={chart.query.measure ?? ""} onChange={(event) =>
+                  editChart({ ...chart, query: { ...chart.query, measure: event.target.value } })}>
+                  {data.columns.filter((column) => !["sum", "avg"].includes(chart.query.aggregation)
+                    || ["integer", "number"].includes(column.kind)).map((column) =>
+                    <option key={column.id}>{column.id}</option>)}
+                </select>
+              </label>}
+            </div>}
+            {data ? <VisualizationPanel key={data.id} dataset={data} chart={displayChart} token={token}
+              marks={marks[markScheme]?.[data.id]} run={runs[chart.id] ?? 0}
+              beginMark={() => {
+                const key = JSON.stringify([markScheme, data.id]);
+                requests.current.get(key)?.abort();
+                const controller = new AbortController();
+                requests.current.set(key, controller);
+                return controller;
+              }}
+              cancelMark={() => requests.current.get(JSON.stringify([markScheme, data.id]))?.abort()}
+              onDrill={chart.drill && !chart.drill.active ? (group) =>
+                editChart({ ...chart, drill: { ...chart.drill!, active: true, group } }) : undefined}
+              changeMarks={(change) => setMarks((values) => ({ ...values, [markScheme]: {
+                ...values[markScheme], [data.id]: change(values[markScheme]?.[data.id]),
+              } }))} />
+              : <p role="alert">This visualization's dataset is unavailable.</p>}
+          </article>;
+        })}
+      </div>
+      {showProperties && active && dataset && <div className="properties-pane">
+        <label>Properties width<input type="range" min="170" max="300" step="10" value={propertiesWidth}
+          onChange={(event) => setPropertiesWidth(Number(event.target.value))} /></label>
+        <QueryProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active}
+          change={editChart} run={() => setRuns((values) => ({ ...values, [active.id]: (values[active.id] ?? 0) + 1 }))} />
+      </div>}
+    </div>
+    <footer className="workspace-status">
+      <span>{draft.pages.length} pages · {page.visualizations.length} visualizations · {markScheme}</span>
+      <span>{current ? `Revision ${current.revision}` : "New document"}</span>
+    </footer>
+  </div>;
+}

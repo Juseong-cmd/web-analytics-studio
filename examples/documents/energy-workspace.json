@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "title": "Energy analysis",
+  "pages": [
+    {
+      "id": "4da21e10-7e67-5daf-82c2-2a319a31901d",
+      "title": "Overview",
+      "visualizations": [
+        {
+          "id": "83a85b21-a8ed-5474-9e43-6612eebbaba2",
+          "title": "Total usage",
+          "kind": "kpi",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": null,
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        },
+        {
+          "id": "22a2d068-a1ed-59c2-870c-3fef765edff6",
+          "title": "Usage by region",
+          "kind": "bar",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "region",
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        },
+        {
+          "id": "dc51e1e6-7ec6-574c-995e-80a395d4dbf5",
+          "title": "Usage mix",
+          "kind": "stacked",
+          "span": 2,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "region",
+            "split_by": "source",
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "778a3cab-297f-564a-9cbd-f002ad016801",
+      "title": "Trend Analysis",
+      "visualizations": [
+        {
+          "id": "15bff04e-ef8d-5725-919b-5e09a1d67cba",
+          "title": "Monthly usage",
+          "kind": "line",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "month",
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        },
+        {
+          "id": "0163f0cc-0e1d-5a33-b689-843edf840e0b",
+          "title": "Capacity vs usage",
+          "kind": "scatter",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "capacity",
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "7036b4a7-5ad0-58ae-9eda-74cae62833cb",
+      "title": "Detail Analysis",
+      "visualizations": [
+        {
+          "id": "430b8cb9-6f67-5deb-b6e2-bbd3a9033590",
+          "title": "Regional source cross table",
+          "kind": "pivot",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "region",
+            "split_by": "source",
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        },
+        {
+          "id": "8b282fce-fe50-599c-9063-ce6e8d6500c2",
+          "title": "Energy readings",
+          "kind": "rows",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": null,
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c2195078-d63b-5cc3-b4f2-9cbc0784d215",
+      "title": "Data Exploration",
+      "visualizations": [
+        {
+          "id": "7e9e68dd-efc4-59d7-9677-d8d7e9d89b10",
+          "title": "Energy source share",
+          "kind": "donut",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "source",
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        },
+        {
+          "id": "08201fc4-a871-5152-b6d2-51cd44942ecd",
+          "title": "Regional summary",
+          "kind": "table",
+          "span": 1,
+          "query": {
+            "dataset_id": "energy_workspace",
+            "group_by": "region",
+            "split_by": null,
+            "aggregation": "sum",
+            "measure": "usage"
+          }
+        }
+      ]
+    }
+  ]
+}

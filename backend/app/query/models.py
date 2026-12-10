@@ -15,28 +15,45 @@ class QueryModel(BaseModel):
 
 class FilterSpec(QueryModel):
     column: Identifier
-    operator: Literal["eq", "gte", "lte", "is_null"]
+    operator: Literal["eq", "gte", "lte", "is_null", "in", "contains"]
     value: Value | None = None
+    values: list[Value] | None = Field(default=None, min_length=1, max_length=50)
 
     @model_validator(mode="after")
     def check_value(self):
-        if (self.value is None) != (self.operator == "is_null"):
+        if self.operator == "in":
+            if self.values is None or self.value is not None:
+                raise ValueError("Select one or more values")
+        elif self.values is not None or (self.value is None) != (self.operator == "is_null"):
             raise ValueError("A value is required except for is_null")
         return self
+
+
+class Selection(QueryModel):
+    revision: Annotated[str, Field(min_length=1, max_length=120)]
+    rows: list[Annotated[int, Field(ge=1, le=2**53 - 1)]] = Field(max_length=1000)
 
 
 class QuerySpec(QueryModel):
     dataset_id: Identifier
     group_by: Identifier | None = None
+    split_by: Identifier | None = None
+    shape_by: Identifier | None = None
+    size_by: Identifier | None = None
     aggregation: Aggregate
     measure: Identifier | None = None
     filters: list[FilterSpec] = Field(default_factory=list, max_length=16)
     limit: int = Field(default=50, ge=1, le=200)
+    selection: Selection | None = None
+    sort: Literal["group_asc", "group_desc", "value_asc", "value_desc"] = "group_asc"
 
     @model_validator(mode="after")
     def check_measure(self):
         if (self.measure is None) != (self.aggregation == "count_rows"):
             raise ValueError("A measure is required except for count_rows")
+        dimensions = [value for value in (self.group_by, self.split_by, self.shape_by) if value]
+        if (self.split_by or self.shape_by) and (not self.group_by or len(set(dimensions)) != len(dimensions)):
+            raise ValueError("Color and shape need distinct group columns")
         return self
 
 
@@ -45,15 +62,26 @@ class ColumnDefinition(QueryModel):
     kind: Kind
 
 
+class DatasetLineage(QueryModel):
+    operation: Literal["convert", "inner", "left", "union_all"]
+    inputs: list[Identifier] = Field(min_length=1, max_length=2)
+
+
 class DatasetSummary(QueryModel):
     id: Identifier
     title: str
     columns: list[ColumnDefinition]
+    marking_available: bool = False
+    type_editable: bool = False
+    lineage: DatasetLineage | None = None
 
 
 class ResultRow(QueryModel):
     group: str | int | float | bool | None
     value: str | int | float | bool | None
+    split: str | int | float | bool | None = None
+    shape: str | int | float | bool | None = None
+    size: str | int | float | None = None
     row_count: int
 
 
@@ -64,6 +92,7 @@ class QueryResult(QueryModel):
 
 class QueryResponse(QueryResult):
     cache: Literal["hit", "miss", "joined", "bypass"]
+    source_revision: str | None = None
 
 
 @dataclass(frozen=True)
@@ -80,3 +109,27 @@ class DatasetGrant:
     policy_revision: str
     data_revision: str | None = None
     required_filter: str | None = None
+    row_id: str | None = None
+    parquet_path: str | None = None
+
+
+class RowQuery(QueryModel):
+    query: QuerySpec
+    group_selected: bool = False
+    expected_revision: str | None = Field(default=None, max_length=120)
+    group: Value | None = None
+    split: Value | None = None
+    shape: Value | None = None
+    offset: int = Field(default=0, ge=0, le=100_000)
+    limit: int = Field(default=50, ge=1, le=1000)
+
+
+class SourceRow(QueryModel):
+    id: int
+    values: dict[str, Value | None]
+
+
+class RowResult(QueryModel):
+    revision: str
+    rows: list[SourceRow]
+    truncated: bool

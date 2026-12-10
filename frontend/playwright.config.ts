@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
@@ -7,7 +8,8 @@ export default defineConfig({
     {
       command: "python -m uvicorn backend.app.demo:create_demo_from_env --factory --host 127.0.0.1 --port 8000",
       cwd: "..",
-      env: { WAS_DEMO_TOKEN: "synthetic-e2e-token" },
+      env: { WAS_DEMO_TOKEN: "synthetic-e2e-token", WAS_DEMO_VISITOR_TOKEN: "synthetic-visitor-token",
+        WAS_UPLOAD_ROOT: fileURLToPath(new URL("./test-results/uploads/", import.meta.url)) },
       url: "http://127.0.0.1:8000/api/health",
     },
     {

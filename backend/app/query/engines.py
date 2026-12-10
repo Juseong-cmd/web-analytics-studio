@@ -5,8 +5,8 @@ from decimal import Decimal
 from time import perf_counter
 from typing import Protocol
 
-from .models import DatasetGrant, QueryResult, QuerySpec, ResultRow
-from .planner import build_plan, duckdb_identifier
+from .models import DatasetGrant, QueryResult, QuerySpec, ResultRow, RowResult, SourceRow
+from .planner import InvalidQuery, build_plan, build_rows, duckdb_identifier
 
 
 _LOGGER = logging.getLogger("uvicorn.error.analytics_query")
@@ -15,6 +15,7 @@ _JS_SAFE_INTEGER = 2**53 - 1
 
 class QueryEngine(Protocol):
     def execute(self, query: QuerySpec, grant: DatasetGrant) -> QueryResult: ...
+    def rows(self, request, grant: DatasetGrant) -> RowResult: ...
 
 
 def json_cell(value):
@@ -25,12 +26,31 @@ def json_cell(value):
     return value
 
 
-def format_rows(records, limit: int) -> QueryResult:
-    rows = [
-        ResultRow(group=json_cell(group), value=json_cell(value), row_count=count)
-        for group, value, count in records[:limit]
-    ]
+def format_rows(records, limit: int, query: QuerySpec | None = None) -> QueryResult:
+    rows = []
+    for record in records[:limit]:
+        group, *values = record
+        iterator = iter(values)
+        extra = {}
+        if query and query.split_by:
+            extra["split"] = json_cell(next(iterator))
+        if query and query.shape_by:
+            extra["shape"] = json_cell(next(iterator))
+        value, count = next(iterator), next(iterator)
+        if query and query.size_by:
+            extra["size"] = json_cell(next(iterator))
+        rows.append(ResultRow(group=json_cell(group), value=json_cell(value), row_count=count, **extra))
     return QueryResult(rows=rows, truncated=len(records) > limit)
+
+
+def format_source_rows(records, grant, limit):
+    columns = [column.id for column in grant.summary.columns]
+    rows = []
+    for row_id, *values in records[:limit]:
+        if type(row_id) is not int or not 1 <= row_id <= _JS_SAFE_INTEGER:
+            raise InvalidQuery("Source row ID is outside the supported range")
+        rows.append(SourceRow(id=row_id, values=dict(zip(columns, map(json_cell, values), strict=True))))
+    return RowResult(revision=grant.data_revision, rows=rows, truncated=len(records) > limit)
 
 
 class DuckDBEngine:
@@ -39,9 +59,20 @@ class DuckDBEngine:
 
     def execute(self, query: QuerySpec, grant: DatasetGrant) -> QueryResult:
         plan = build_plan(query, grant, quote=duckdb_identifier)
+        return format_rows(self._fetch(plan, grant), plan.limit, query)
+
+    def rows(self, request, grant):
+        plan = build_rows(request, grant, quote=duckdb_identifier)
+        return format_source_rows(self._fetch(plan, grant), grant, plan.limit)
+
+    def _fetch(self, plan, grant):
         with closing(self._connect()) as connection:
-            records = connection.execute(plan.sql, plan.parameters).fetchmany(plan.limit + 1)
-        return format_rows(records, plan.limit)
+            self._prepare(connection, grant)
+            return connection.execute(plan.sql, plan.parameters).fetchmany(plan.limit + 1)
+
+    def _prepare(self, connection, grant):
+        if grant.parquet_path:
+            connection.from_parquet(grant.parquet_path).create_view(grant.table[0])
 
 
 class ImpalaEngine:
@@ -53,6 +84,13 @@ class ImpalaEngine:
 
     def execute(self, query: QuerySpec, grant: DatasetGrant) -> QueryResult:
         plan = build_plan(query, grant)
+        return format_rows(self._fetch(plan), plan.limit, query)
+
+    def rows(self, request, grant):
+        plan = build_rows(request, grant)
+        return format_source_rows(self._fetch(plan), grant, plan.limit)
+
+    def _fetch(self, plan):
         started = perf_counter()
         with closing(self._connect()) as connection, closing(connection.cursor()) as cursor:
             ready = perf_counter()
@@ -80,4 +118,4 @@ class ImpalaEngine:
             (ready - started) * 1000, (executed - ready) * 1000,
             (fetched - executed) * 1000, len(records),
         )
-        return format_rows(records, plan.limit)
+        return records
