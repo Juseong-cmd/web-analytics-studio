@@ -1,3 +1,4 @@
+import { DateTime } from "./DatasetFreshness";
 import type { MarkMode } from "./BarChart";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { binLabel, numberValue, exportDocument, defaultDisplay, displayCell, getResults, getRows, type Cell, type Dataset, type ResultRow, type QueryResult,
@@ -221,6 +222,8 @@ export function VisualizationPanel({ chart, dataset, token, marks, changeMarks, 
   const pivotValues = new Map(result?.rows.map((row) => [JSON.stringify([row.group, row.split]), row]));
 
   return <section aria-label="Analysis results">
+    {dataset.source_as_of ? <p>Source data as of <DateTime value={dataset.source_as_of} /></p>
+      : dataset.published_at && <p>Snapshot published <DateTime value={dataset.published_at} /></p>}
     <p role={error ? "alert" : "status"}>
       {error || (chart.kind === "rows" ? (preview ? `${preview.rows.length} source rows on this page` : "Reading source rows…") : loading ? "Querying data…" : result
         ? `${result.rows.length} groups${result.truncated ? " (additional groups omitted)" : ""} · Cache: ${result.cache}`

@@ -1,6 +1,6 @@
 export type Kind = "text" | "integer" | "number" | "date" | "boolean";
 export type Column = { id: string; kind: Kind };
-export type Dataset = { id: string; title: string; columns: Column[]; marking_available: boolean; type_editable?: boolean; lineage?: { operation: string; inputs: string[] } | null };
+export type Dataset = { id: string; title: string; columns: Column[]; marking_available: boolean; type_editable?: boolean; published_at?: string | null; source_as_of?: string | null; lineage?: { operation: string; inputs: string[] } | null };
 export type Cell = string | number | boolean | null;
 export type Aggregation = "count_rows" | "count" | "distinct_count" | "sum" | "avg" | "min" | "max";
 export type Filter = { column: string; operator: "eq" | "gte" | "lte" | "is_null" | "in" | "contains"; value: Cell; values?: Exclude<Cell, null>[] };
@@ -215,3 +215,13 @@ export function binLabel(row: ResultRow) {
 export const deriveDataset = (token: string, identifier: string, transform: { columns: string[] } | { filters: Filter[] }) =>
   request<Dataset>(`/api/v1/datasets/${encodeURIComponent(identifier)}/snapshots`, token,
     { method: "POST", body: JSON.stringify(transform) });
+
+
+type RefreshRun = { id: string; started_at: string; finished_at: string | null;
+  status: "started" | "succeeded" | "rejected" | "failed"; snapshot_id: string | null };
+export type RefreshHistory = {
+  current_snapshot_id: string; published_at: string | null; latest_success: RefreshRun | null; runs: RefreshRun[];
+};
+
+export const getRefreshHistory = (token: string, id: string, signal: AbortSignal) =>
+  request<RefreshHistory>(`/api/v1/datasets/${encodeURIComponent(id)}/refresh-history`, token, { signal });

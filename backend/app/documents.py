@@ -191,6 +191,7 @@ class AnalysisSummary(QueryModel):
 
 
 class DocumentRepository(Protocol):
+    def probe(self) -> None: ...
     def summaries(self, actor: Principal) -> list[AnalysisSummary]: ...
     def get(self, actor: Principal, identifier: UUID) -> AnalysisDocument: ...
     def access(self, actor: Principal, identifier: UUID) -> DocumentAccess: ...
@@ -211,6 +212,10 @@ class MemoryDocuments:
         self._shares = {}
         self._share_events = []
         self._lock = Lock()
+
+    def probe(self):
+        # The in-memory demo has no external storage dependency.
+        return None
 
     def _access(self, actor, identifier):
         if identifier not in self._records:
@@ -304,6 +309,10 @@ class PostgresDocuments:
 
     def _connect(self):
         return psycopg.connect(self._dsn, connect_timeout=5, options="-c statement_timeout=5000")
+
+    def probe(self):
+        with psycopg.connect(self._dsn, connect_timeout=2, options="-c statement_timeout=1500") as connection:
+            connection.execute("SELECT 1 FROM analysis_documents LIMIT 1")
 
     def initialize(self):
         with self._connect() as connection:

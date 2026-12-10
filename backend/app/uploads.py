@@ -3,10 +3,12 @@
 import hashlib
 import json
 import os
+from datetime import UTC, datetime
 import re
 from contextlib import closing
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from shutil import disk_usage
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import BoundedSemaphore
 from urllib.parse import unquote
 from typing import Literal
@@ -18,6 +20,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .query.models import ColumnDefinition, DatasetGrant, DatasetLineage, DatasetSummary, FilterSpec, Identifier, Kind, QueryModel, QuerySpec
 from .query.planner import InvalidQuery, QuerySource, duckdb_identifier
+from .operations import LOGGER
+from .refresh import RefreshHistory, RefreshRun
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -82,9 +86,21 @@ def normalized_kind(data_type):
 
 
 class UploadStore:
-    def __init__(self, root):
+    def __init__(self, root, *, min_free_bytes=64 * 1024 * 1024):
+        if min_free_bytes < 0:
+            raise ValueError("Upload free-space budget must be non-negative")
         self.root = Path(root)
+        self.min_free_bytes = min_free_bytes
         self.admission = BoundedSemaphore(2)
+
+    def probe(self):
+        if not self.root.is_dir():
+            raise OSError("Upload volume is unavailable")
+        if disk_usage(self.root).free < self.min_free_bytes:
+            raise OSError("Upload volume is low on space")
+        with NamedTemporaryFile(dir=self.root, prefix=".ready-") as marker:
+            marker.write(b"ready")
+            marker.flush()
 
     def owner_directory(self, owner):
         identity = json.dumps([owner.issuer, owner.subject], ensure_ascii=False)
@@ -103,7 +119,7 @@ class UploadStore:
         return DatasetGrant(summary, ("uploaded_data",), "duckdb", "owner-1", summary.id,
                             row_id=ROW_ID, parquet_path=str(descriptor.with_name("data.parquet")))
 
-    def add(self, owner, title, file_format, path, refresh=None):
+    def add(self, owner, title, file_format, path, refresh=None, run=None):
         previous = self.owned_grant(owner, refresh).summary if refresh else None
 
         def build(identifier, staging):
@@ -112,7 +128,11 @@ class UploadStore:
                 return summary
             if {column.id: column.kind for column in previous.columns} != {column.id: column.kind for column in summary.columns}:
                 raise UploadError("Refresh requires the same column names and types")
-            return summary.model_copy(update={"lineage": DatasetLineage(operation="refresh", inputs=[previous.id])})
+            return summary.model_copy(update={
+                "lineage": DatasetLineage(operation="refresh", inputs=[previous.id]),
+                "refresh_family_id": self.refresh_family(owner, previous),
+                "refresh_run_id": run.id if run else None,
+            })
 
         return self._publish(owner, build)
 
@@ -123,6 +143,63 @@ class UploadStore:
         if not path.is_file():
             raise FileNotFoundError
         return self._grant(path)
+
+    def refresh_family(self, owner, summary):
+        visited = {summary.id}
+        while summary.refresh_family_id is None and summary.lineage and summary.lineage.operation == "refresh":
+            parent = summary.lineage.inputs[0]
+            if parent in visited:
+                raise UploadError("Invalid refresh lineage")
+            visited.add(parent)
+            summary = self.owned_grant(owner, parent).summary
+        return summary.refresh_family_id or summary.id
+
+    def start_refresh(self, owner, identifier):
+        summary = self.owned_grant(owner, identifier).summary
+        family = self.refresh_family(owner, summary)
+        run = RefreshRun(id=uuid4(), source_id=identifier, started_at=datetime.now(UTC))
+        self._write_run(owner, family, run)
+        return family, run
+
+    def _write_run(self, owner, family, run):
+        folder = self.owner_directory(owner) / "refresh-runs" / family
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".run-", dir=folder) as folder_name:
+            staged = Path(folder_name) / "run.json"
+            staged.write_text(run.model_dump_json(), encoding="utf-8")
+            staged.replace(folder / f"{run.id}.json")
+
+    def finish_refresh(self, owner, attempt, status, snapshot=None):
+        family, run = attempt
+        try:
+            self._write_run(owner, family, run.model_copy(update={
+                "status": status, "finished_at": snapshot.published_at if snapshot else datetime.now(UTC),
+                "snapshot_id": snapshot.id if snapshot else None,
+            }))
+        except OSError:
+            # A published descriptor carries the successful run ID for recovery.
+            LOGGER.warning('{"event":"refresh_history_write_failed"}')
+
+    def refresh_history(self, owner, identifier):
+        summary = self.owned_grant(owner, identifier).summary
+        family = self.refresh_family(owner, summary)
+        folder = self.owner_directory(owner) / "refresh-runs" / family
+        runs = []
+        published = {item.refresh_run_id: item for grant in self.grants(owner).values()
+                     if (item := grant.summary).refresh_run_id and item.refresh_family_id == family}
+        latest_success = None
+        for entry in folder.glob("*.json"):
+            run = RefreshRun.model_validate_json(entry.read_text(encoding="utf-8"))
+            if run.status == "started" and run.id in published:
+                snapshot = published[run.id]
+                run = run.model_copy(update={"status": "succeeded", "finished_at": snapshot.published_at,
+                                             "snapshot_id": snapshot.id})
+            runs.append(run)
+            if run.status == "succeeded" and (latest_success is None or run.finished_at > latest_success.finished_at):
+                latest_success = run
+        runs.sort(key=lambda run: run.started_at, reverse=True)
+        return RefreshHistory(current_snapshot_id=summary.id, published_at=summary.published_at,
+                              latest_success=latest_success, runs=runs[:20])
 
     def edit_type(self, owner, identifier, edit):
         grant = self.owned_grant(owner, identifier)
@@ -152,6 +229,10 @@ class UploadStore:
                 raise UploadError("Invalid dataset or conversion") from None
             if (staging / "data.parquet").stat().st_size > 2 * MAX_BYTES:
                 raise UploadError("Normalized file exceeds the storage limit")
+            metadata = {"published_at": datetime.now(UTC)}
+            if summary.lineage is None or summary.lineage.operation != "refresh":
+                metadata.update(refresh_family_id=None, refresh_run_id=None)
+            summary = summary.model_copy(update=metadata)
             (staging / "dataset.json").write_text(summary.model_dump_json(), encoding="utf-8")
             staging.rename(folder / identifier)
         return summary
@@ -281,7 +362,7 @@ class UploadStore:
 
 def configured_uploads():
     root = os.environ.get("WAS_UPLOAD_ROOT")
-    return UploadStore(root) if root else None
+    return UploadStore(root, min_free_bytes=int(os.environ.get("WAS_UPLOAD_MIN_FREE_BYTES", 64 * 1024 * 1024))) if root else None
 
 
 def add_upload_routes(app, caller, uploads):
@@ -300,7 +381,15 @@ def add_upload_routes(app, caller, uploads):
             raise HTTPException(422, "Invalid dataset name or format")
         if not uploads.admission.acquire(blocking=False):
             raise HTTPException(503, "Upload capacity exhausted")
+        attempt = None
         try:
+            if x_refresh_dataset:
+                try:
+                    attempt = await run_in_threadpool(uploads.start_refresh, owner, x_refresh_dataset)
+                except FileNotFoundError:
+                    raise HTTPException(404, "Dataset unavailable") from None
+                except OSError:
+                    raise HTTPException(503, "Refresh history is unavailable") from None
             with TemporaryDirectory(prefix="was-input-") as folder:
                 path = Path(folder) / "upload"
                 size = 0
@@ -313,15 +402,39 @@ def add_upload_routes(app, caller, uploads):
                 if not size:
                     raise HTTPException(422, "Dataset is empty")
                 try:
-                    dataset = await run_in_threadpool(uploads.add, owner, title, x_dataset_format, path, x_refresh_dataset)
+                    dataset = await run_in_threadpool(
+                        uploads.add, owner, title, x_dataset_format, path, x_refresh_dataset, attempt[1] if attempt else None,
+                    )
                 except FileNotFoundError:
                     raise HTTPException(404, "Dataset unavailable") from None
                 except UploadError as error:
                     raise HTTPException(422, str(error)) from None
+            if attempt:
+                await run_in_threadpool(uploads.finish_refresh, owner, attempt, "succeeded", dataset)
             response.headers["Cache-Control"] = "no-store"
             return dataset
+        except HTTPException as error:
+            if attempt:
+                status = "rejected" if 400 <= error.status_code < 500 else "failed"
+                await run_in_threadpool(uploads.finish_refresh, owner, attempt, status)
+            raise
+        except Exception:
+            if attempt:
+                await run_in_threadpool(uploads.finish_refresh, owner, attempt, "failed")
+            raise
         finally:
             uploads.admission.release()
+
+
+    @app.get("/api/v1/datasets/{identifier}/refresh-history", operation_id="getRefreshHistory")
+    def get_refresh_history(identifier: Identifier, response: Response,
+                            owner: Annotated[Principal, Depends(caller)]) -> RefreshHistory:
+        try:
+            history = uploads.refresh_history(owner, identifier)
+        except FileNotFoundError:
+            raise HTTPException(404, "Dataset unavailable") from None
+        response.headers["Cache-Control"] = "no-store"
+        return history
 
 
     @app.post("/api/v1/datasets/{identifier}/type", status_code=201, operation_id="editColumnType")

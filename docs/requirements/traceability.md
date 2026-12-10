@@ -133,7 +133,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-QA-006 | In Progress | [명세](../testing/strategy.md) | 0011 | [구현](../../e2e/visual.spec.ts) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-QA-007 | Verified | [명세](../testing/strategy.md) | 0011 | [CI](../../.github/workflows/ci.yml) | [3개 OS 초기 CI](../testing/bootstrap-results.md) |
 | REQ-OPS-001 | Verified | [명세](../roadmap/progress.md) | 0011 / 0012 | [LICENSE](../../LICENSE) | [공개 저장소 및 라이선스 감지](https://github.com/Juseong-cmd/web-analytics-studio/blob/main/LICENSE) |
-| REQ-OPS-002 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [CI](../../.github/workflows/ci.yml) | [로컬 감사](../testing/bootstrap-results.md) |
+| REQ-OPS-002 | In Progress | [명세](../specifications/operations-readiness.md) | 0011 / 0012 | [구현](../../scripts/operations_backup.py) | [검증](../testing/operations-results.md) |
 | REQ-OPS-003 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [마일스톤](https://github.com/Juseong-cmd/web-analytics-studio/milestones) | — |
 | REQ-OPS-004 | In Progress | [명세](../roadmap/progress.md) | 0011 / 0012 | [기여 안내](../../CONTRIBUTING.md) | — |
 | REQ-OPS-005 | Verified | [명세](../roadmap/progress.md) | 0011 / 0012 | [npm lock](../../frontend/package-lock.json), [Python lock](../../backend/requirements.txt) | [개발 기반 검증](../testing/bootstrap-results.md) |
@@ -171,13 +171,13 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PLAT-003 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-004 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-005 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
-| REQ-PLAT-006 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+| REQ-PLAT-006 | Implemented | [명세](../specifications/operations-readiness.md) | 0001 / 0013 | [구현](../../backend/app/refresh.py) | [검증](../testing/operations-results.md) |
 | REQ-PLAT-007 | Verified | [명세](../roadmap/progress.md) | 0001 / 0013 | [구현](../../backend/app/documents.py) | [워크스페이스 검증](../testing/workspace-results.md) |
 | REQ-PLAT-008 | Verified | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-009 | Deferred | [외부 인증 범위](../roadmap/remaining-work.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-010 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
 | REQ-PLAT-011 | In Progress | [명세](../specifications/advanced-analysis-collaboration.md) | 0013 | [구현](../../backend/app/documents.py) | [검증](../testing/advanced-analysis-results.md) |
-| REQ-PLAT-012 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
+| REQ-PLAT-012 | Implemented | [명세](../specifications/operations-readiness.md) | 0001 / 0013 | [구현](../../backend/app/operations.py) | [검증](../testing/operations-results.md) |
 | REQ-PLAT-013 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-014 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |
 | REQ-PLAT-015 | Approved | [명세](../roadmap/progress.md) | 0001 / 0013 | — | — |

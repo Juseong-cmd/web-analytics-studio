@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import { ApiError, calculatedColumns, exportDocument, twoDimensions, editColumnType, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
+import { ApiError, calculatedColumns, exportDocument, twoDimensions, editColumnType, getDatasets, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
   type AnalysisSpec, type AnalysisSummary, type Capabilities, type Cell, type Dataset, type Filter, type Kind, type RelatedScope, type Visualization } from "./api";
 import { RelationshipEditor } from "./RelationshipEditor";
 import { TextWidgets } from "./TextWidgets";
 import { SharingPanel } from "./SharingPanel";
+import { DatasetFreshness } from "./DatasetFreshness";
 import { DataCanvas } from "./DataCanvas";
 import { FilterProperties, QueryProperties } from "./QueryProperties";
 import { type Marks, VisualizationPanel } from "./VisualizationPanel";
@@ -45,6 +46,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshSequence, setRefreshSequence] = useState(0);
   const [epoch, setEpoch] = useState(0);
   const [showProperties, setShowProperties] = useState(true);
   const [showData, setShowData] = useState(true);
@@ -392,6 +394,24 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     setEpoch((value) => value + 1);
   }
 
+  async function adoptRefresh(id: string) {
+    if (!active) return;
+    setBusy(true);
+    setError("");
+    try {
+      const available = await getDatasets(token, new AbortController().signal);
+      const next = available.find((entry) => entry.id === id);
+      if (!next) throw new Error("Latest snapshot is unavailable.");
+      onUpload(next);
+      refreshSource(next, active);
+      setInfo(`Opened ${next.title}`);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function importData(event: ChangeEvent<HTMLInputElement>, replace = false, refresh = false) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -416,6 +436,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
       setError((failure as Error).message);
     } finally {
       setBusy(false);
+      if (refresh) setRefreshSequence((value) => value + 1);
     }
   }
 
@@ -572,6 +593,8 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
             setTypeColumn("");
           }}>{datasets.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
         </label>
+        <DatasetFreshness key={`freshness:${dataset.id}`} dataset={dataset} token={token} refreshSequence={refreshSequence} busy={busy}
+          adoptLatest={(id) => void adoptRefresh(id)} />
         <DataCanvas key={dataset.id} dataset={dataset} datasets={datasets} token={token} onRegister={onUpload} />
         {dataset.type_editable && <details className="scheme-controls">
           <summary>Column data type</summary>

@@ -15,6 +15,7 @@ from .query.models import ExpressionAdvice, ExpressionCheck, DatasetSummary, Fil
 from .query.planner import InvalidQuery, calculated_fields, group_value, identifier
 from .query.service import QueryService, QueryUnavailable
 from .request_limits import LimitJsonRequests
+from .operations import OperationsLog, add_readiness
 
 
 class HealthResponse(BaseModel):
@@ -24,6 +25,8 @@ class HealthResponse(BaseModel):
 def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines=None, documents=None, uploads=None, example=None) -> FastAPI:
     app = FastAPI(title="Web Analytics Studio", version="0.1.0")
     app.add_middleware(LimitJsonRequests)
+    app.add_middleware(OperationsLog)
+    add_readiness(app, documents, uploads)
     security = HTTPBearer(auto_error=False)
     identity = verifier if verifier is not None else DenyIdentity()
     registered = {} if grants is None else grants

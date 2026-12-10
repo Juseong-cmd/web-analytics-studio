@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AnyUrl, BaseModel, ConfigDict, Field, UrlConstraints, field_validator
+from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, UrlConstraints, field_validator
 
 from .documents import configured_documents
 from .identity import JwtAccessTokenIdentity
@@ -22,6 +22,7 @@ class Registration(BaseModel):
     immutable_data_revision: str | None = None
     required_filter: Identifier | None = None
     stable_row_id: Identifier | None = None
+    source_as_of: AwareDatetime | None = None
 
 
 class Settings(BaseModel):
@@ -79,6 +80,8 @@ def create_impala_app():
             raise ValueError("Invalid registered columns")
         summary = item.dataset.model_copy(update={
             "marking_available": bool(item.stable_row_id and item.immutable_data_revision),
+            "source_as_of": item.source_as_of,
+            "type_editable": False, "published_at": None, "refresh_family_id": None, "refresh_run_id": None,
         })
         grant = DatasetGrant(summary, tuple(item.relation), "impala", item.policy_revision,
                              item.immutable_data_revision, item.required_filter, item.stable_row_id)

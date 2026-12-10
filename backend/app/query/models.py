@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -97,6 +99,10 @@ class DatasetSummary(QueryModel):
     marking_available: bool = False
     type_editable: bool = False
     lineage: DatasetLineage | None = None
+    published_at: datetime | None = None
+    source_as_of: datetime | None = None
+    refresh_family_id: Identifier | None = None
+    refresh_run_id: UUID | None = None
 
 
 class ResultRow(QueryModel):
