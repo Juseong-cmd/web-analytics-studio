@@ -27,6 +27,7 @@ function download(analysis: AnalysisSpec) {
 
 type History = { past: AnalysisSpec[]; draft: AnalysisSpec; future: AnalysisSpec[] };
 const resetHistory = (draft: AnalysisSpec): History => ({ past: [], draft, future: [] });
+const VISUALIZATION_DRAG = "application/x-was-visualization";
 
 export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   datasets: Dataset[]; token: string; capabilities: Capabilities; onUpload: (dataset: Dataset) => void;
@@ -59,7 +60,6 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const requests = useRef(new Map<string, AbortController>());
   const [runs, setRuns] = useState<Record<string, number>>({});
   const editor = useRef<HTMLDivElement>(null);
-  const dragId = useRef<string | undefined>(undefined);
   const pending = useRef<AbortController | undefined>(undefined);
 
   const page = draft.pages.find((item) => item.id === pageId) ?? draft.pages[0];
@@ -485,20 +485,25 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
           const displayChart = { ...chart, query: { ...chart.query, group_by: groupBy, filters } };
           return <article key={chart.id} data-span={chart.span} data-active={chart.id === active?.id}
             style={{ "--visualization-height": `${chart.height ?? 270}px` } as CSSProperties}
-            onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(VISUALIZATION_DRAG)) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }
+            }} onDrop={(event) => {
+              const id = event.dataTransfer.getData(VISUALIZATION_DRAG);
+              if (!id) return;
               event.preventDefault();
-              if (dragId.current) move(dragId.current, index);
-              dragId.current = undefined;
+              move(id, index);
             }}>
             <div className="chart-toolbar" onContextMenu={(event) => {
               const menu = event.currentTarget.querySelector("details");
               if (menu) { event.preventDefault(); menu.open = true; menu.querySelector("summary")?.focus(); }
             }}>
               <button type="button" draggable onDragStart={(event) => {
-                dragId.current = chart.id;
                 event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", chart.title);
-              }} onDragEnd={() => { dragId.current = undefined; }} onClick={() => setChartId(chart.id)}
+                event.dataTransfer.setData(VISUALIZATION_DRAG, chart.id);
+              }} onClick={() => setChartId(chart.id)}
                 aria-pressed={chart.id === active?.id}>Edit {chart.title || "visualization"}</button>
               {chart.id === active?.id && <label>Visualization title<input value={chart.title} maxLength={120}
                 onChange={(event) => editChart({ ...chart, title: event.target.value })} /></label>}

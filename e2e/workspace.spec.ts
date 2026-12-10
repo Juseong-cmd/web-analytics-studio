@@ -241,12 +241,17 @@ test("clicking a chart bar replaces the current marked row set", async ({ page }
 });
 
 test("reorders visualizations by drag and restores a deleted page with Undo", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1650 });
   await connect(page);
   await page.getByLabel("Visualization title").fill("First chart");
   await page.getByRole("button", { name: "Add visualization" }).click();
   await page.getByLabel("Visualization title").fill("Second chart");
   const cards = page.locator(".visualization-grid article");
-  await cards.nth(1).getByRole("button", { name: "Edit Second chart" }).dragTo(cards.first());
+  await expect(cards.nth(1).getByRole("row", { name: /North 3 3/ })).toBeVisible();
+  await expect(cards.locator("canvas")).toHaveCount(2);
+  await cards.nth(1).getByRole("button", { name: "Edit Second chart" }).dragTo(cards.first(), {
+    targetPosition: { x: 32, y: 24 },
+  });
   await expect(cards.first().getByRole("button", { name: "Edit Second chart" })).toBeVisible();
   await page.getByRole("button", { name: "Add page" }).click();
   await page.getByLabel("Page name").fill("Temporary page");
