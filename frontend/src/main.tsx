@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Workspace } from "./analysis/Workspace";
 import "./style.css";
 
 type Connection = "Checking API connection" | "API connected" | "API unavailable";
@@ -28,8 +29,13 @@ function App() {
       <p role="status" data-state={connection === "API connected" ? "online" : "pending"}>
         {connection}
       </p>
+      <p className="workspace-link"><a href="/analysis">Open analysis</a></p>
     </main>
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+const route = window.location.pathname;
+const demo = route === "/demo" && import.meta.env.VITE_ENABLE_SYNTHETIC_DEMO === "1";
+createRoot(document.getElementById("root")!).render(
+  route === "/analysis" || demo ? <Workspace demo={demo} /> : <App />,
+);

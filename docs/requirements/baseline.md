@@ -15,6 +15,7 @@
 | REQ-DATA-009 | P0 | 데이터 소스 교체 |
 | REQ-DATA-010 | P0 | 데이터 소스 갱신 |
 | REQ-DATA-011 | P0 | 안정적인 Row Identity |
+| REQ-DATA-012 | P0 | 등록 데이터셋을 Impala에서 읽기 전용으로 조회 |
 | REQ-WORK-001 | P0 | 다중 Analysis Document |
 | REQ-WORK-002 | P0 | 다중 Page 및 Page Tab |
 | REQ-WORK-003 | P0 | Visualization 추가 |
@@ -94,6 +95,7 @@
 | REQ-SEC-009 | P0 | 환경 변수 또는 Secret Store |
 | REQ-SEC-010 | P0 | Query Timeout 및 Resource Limit |
 | REQ-SEC-011 | P0 | Python Data Function 임의 실행 차단 |
+| REQ-SEC-012 | P0 | 상위 연동 서비스의 위임 자격 증명 검증 |
 | REQ-UX-001 | P0 | 상단 Application Menu 및 관리 Toolbar |
 | REQ-UX-002 | P0 | 좌측 Data/Filter, 중앙 Workspace, 우측 Properties, 하단 Page Tab 및 Status Bar |
 | REQ-UX-003 | P0 | 다중 선택 및 Keyboard Shortcut |
@@ -122,6 +124,7 @@
 | REQ-PERF-004 | P0 | 동시 사용자 및 Cold/Warm 비교 |
 | REQ-PERF-005 | P0 | 측정 환경·버전·반복·p50/p95 기록 |
 | REQ-PERF-006 | P0 | Pagination·Virtualization·Cancellation·Cache·Deduplication 검토 |
+| REQ-PERF-007 | P0 | 사용자·정책·데이터 버전별 캐시 및 호출 지연 관측 |
 | REQ-QA-001 | P0 | pytest Unit·Integration·API Contract |
 | REQ-QA-002 | P0 | Vitest 및 React Testing Library 우선 검토 |
 | REQ-QA-003 | P0 | Playwright 필수 20개 시나리오 |
