@@ -51,3 +51,7 @@ sequenceDiagram
   E-->>API: 집계 및 선택 참조
   API-->>UI: 결과와 원천 행 건수
 ```
+
+## 외부 조회와 사용자 경계
+
+분석 서비스의 Query Planner는 데이터셋 등록 정보에 따라 외부 Impala Adapter 또는 로컬 DuckDB Adapter를 선택한다. 문서 리비전과 사용자 소유권은 PostgreSQL 메타데이터의 책임이다. 상위 서비스가 수행한 인증은 별도 자격 증명 검증 경계를 통과한다. [상세 연동 명세](../specifications/federated-query.md)
