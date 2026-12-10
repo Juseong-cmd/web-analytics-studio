@@ -193,3 +193,19 @@ def test_transformations_preserve_duplicates_and_validate_ownership(tmp_path):
             assert [row["values"]["right_amount"] for row in result.json()["rows"]] == [2, 2, None]
 
     asyncio.run(run())
+
+
+def test_rejects_chunked_json_over_limit_before_parsing():
+    async def run():
+        async def oversized():
+            for _ in range(3):
+                yield b"x" * (1024 * 1024)
+
+        async with AsyncClient(transport=ASGITransport(app=create_demo("owner")), base_url="http://test") as client:
+            response = await client.post("/api/v1/documents", content=oversized(), headers={
+                **OWNER, "Content-Type": "application/json",
+            })
+            assert response.status_code == 413
+            assert (await client.get("/api/v1/documents", headers=OWNER)).json() == []
+
+    asyncio.run(run())

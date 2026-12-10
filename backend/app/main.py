@@ -12,6 +12,7 @@ from .identity import DenyIdentity, IdentityError, IdentityVerifier
 from .query.models import DatasetSummary, Principal, QueryResponse, QuerySpec, RowQuery, RowResult
 from .query.planner import InvalidQuery
 from .query.service import QueryService, QueryUnavailable
+from .request_limits import LimitJsonRequests
 
 
 class HealthResponse(BaseModel):
@@ -20,6 +21,7 @@ class HealthResponse(BaseModel):
 
 def create_app(*, verifier: IdentityVerifier | None = None, grants=None, engines=None, documents=None, uploads=None, example=None) -> FastAPI:
     app = FastAPI(title="Web Analytics Studio", version="0.1.0")
+    app.add_middleware(LimitJsonRequests)
     security = HTTPBearer(auto_error=False)
     identity = verifier if verifier is not None else DenyIdentity()
     registered = {} if grants is None else grants

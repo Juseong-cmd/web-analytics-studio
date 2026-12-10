@@ -4,7 +4,7 @@ macOS arm64, Python 3.12, Node.js 24, Chromium, PostgreSQL 17.12의 임시 DB와
 
 | 검증 | 범위 |
 | --- | --- |
-| pytest 28개 통과 | PostgreSQL 동시 갱신·버전 이력·권한, 범위와 Row ID, 임파라 계약 대역, CSV·TSV·Parquet, 소유 파일 변환과 합성 집계 |
+| pytest 29개 통과 | PostgreSQL 동시 갱신·버전 이력·권한, 범위와 Row ID, 임파라 계약 대역, CSV·TSV·Parquet, 소유 파일 변환과 합성 집계 |
 | Playwright 23개 통과 | 초기 접속과 합성 데이터, 업로드, 차트 생성·축·집계·색상·필터, 클릭·Brush·다중 Marking·제한 및 해제, 교차표, 배치·크기·페이지, 저장·복원, Undo/Redo, 잘못된 입력, 사용자 격리 및 버전 이력 |
 | 시각 회귀 | macOS Chromium의 고정 viewport에서 일반 막대 차트 기준 이미지 비교. Ubuntu 및 Windows는 기능 테스트를 실행 |
 | 감사 | Python 잠금과 npm 감사에서 알려진 취약점 보고 0건. 운영 허브와 실제 Impala 실행은 배포 설정이 필요한 검증 항목 |
