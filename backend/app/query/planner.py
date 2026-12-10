@@ -263,14 +263,17 @@ def build_rows(request: RowQuery, grant: DatasetGrant, *, quote=identifier) -> Q
         raise InvalidQuery("The dataset changed. Refresh before marking.")
     query = request.query
     source = QuerySource(query, grant, quote)
+    selected = request.columns or list(source.columns)
+    if len(set(selected)) != len(selected):
+        raise InvalidQuery("Duplicate projected columns")
+    fields = [quote(grant.row_id), *(source.column(name) for name in selected)]
     if request.histogram_bin is not None:
         if query.distribution != "histogram" or request.group_selected or request.histogram_bin >= query.bins:
             raise InvalidQuery("Choose an available histogram bin")
         if source.columns.get(query.measure) not in {"integer", "number"}:
             raise InvalidQuery("Distribution charts require a numeric measure")
         row_id = quote(grant.row_id)
-        fields = ", ".join([row_id, *(source.column(name) for name in source.columns)])
-        sql = (f"{histogram_input(source, query, row_key=row_id)} SELECT {fields} FROM {source.table} "
+        sql = (f"{histogram_input(source, query, row_key=row_id)} SELECT {', '.join(fields)} FROM {source.table} "
                f"WHERE {row_id} IN (SELECT source_id FROM assigned WHERE bin_index = ?) "
                f"ORDER BY {row_id} LIMIT {request.limit + 1} OFFSET {request.offset}")
         return QueryPlan(sql, (*source.source_parameters, *source.parameters, request.histogram_bin), request.limit)
@@ -287,7 +290,6 @@ def build_rows(request: RowQuery, grant: DatasetGrant, *, quote=identifier) -> Q
                 kind = source.columns.get(name)
                 value = group_value(kind, value)
                 source.filter(FilterSpec(column=name, operator="is_null" if value is None else "eq", value=value))
-    fields = [quote(grant.row_id), *(source.column(name) for name in source.columns)]
     row_id = quote(grant.row_id)
     sql = f"SELECT {', '.join(fields)} FROM {source.table}{source.where()} ORDER BY {row_id}"
     sql += f" LIMIT {request.limit + 1}"

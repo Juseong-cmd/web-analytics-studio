@@ -1,6 +1,6 @@
 export type Kind = "text" | "integer" | "number" | "date" | "boolean";
 export type Column = { id: string; kind: Kind };
-export type Dataset = { id: string; title: string; columns: Column[]; marking_available: boolean; type_editable?: boolean; published_at?: string | null; source_as_of?: string | null; lineage?: { operation: string; inputs: string[] } | null };
+export type Dataset = { id: string; title: string; columns: Column[]; marking_available: boolean; type_editable?: boolean; published_at?: string | null; source_as_of?: string | null; lineage?: { operation: string; inputs: string[]; function_id?: string; function_version?: string } | null };
 export type Cell = string | number | boolean | null;
 export type Aggregation = "count_rows" | "count" | "distinct_count" | "sum" | "avg" | "min" | "max";
 export type Filter = { column: string; operator: "eq" | "gte" | "lte" | "is_null" | "in" | "contains"; value: Cell; values?: Exclude<Cell, null>[] };
@@ -86,7 +86,7 @@ export async function request<Result>(path: string, token: string, options: Requ
   return (response.status === 204 ? undefined : await response.json()) as Result;
 }
 
-export type Capabilities = { uploads: boolean; example: boolean; documents: boolean };
+export type Capabilities = { uploads: boolean; example: boolean; documents: boolean; data_functions?: boolean };
 export const getCapabilities = (token: string, signal: AbortSignal) =>
   request<Capabilities>("/api/v1/capabilities", token, { signal });
 export const getExample = (token: string) => request<AnalysisSpec>("/api/v1/example", token);
@@ -225,3 +225,19 @@ export type RefreshHistory = {
 
 export const getRefreshHistory = (token: string, id: string, signal: AbortSignal) =>
   request<RefreshHistory>(`/api/v1/datasets/${encodeURIComponent(id)}/refresh-history`, token, { signal });
+
+
+export type DataFunction = {
+  id: string; version: string; runtime: "python" | "r"; title: string; description: string; available: boolean;
+  inputs: Column[]; outputs: Column[];
+  parameters: { id: string; default: number; minimum: number; maximum: number }[];
+};
+
+export const listDataFunctions = (token: string, signal: AbortSignal) =>
+  request<DataFunction[]>("/api/v1/data-functions", token, { signal });
+
+export const runDataFunction = (token: string, id: string, spec: {
+  version: string; dataset_id: string; inputs: Record<string, string>; parameters: Record<string, number>; filters: Filter[];
+}, signal: AbortSignal) =>
+  request<Dataset>(`/api/v1/data-functions/${encodeURIComponent(id)}/runs`, token,
+    { method: "POST", body: JSON.stringify(spec), signal });

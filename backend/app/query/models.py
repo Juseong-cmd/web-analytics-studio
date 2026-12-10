@@ -88,8 +88,10 @@ class ColumnDefinition(QueryModel):
 
 
 class DatasetLineage(QueryModel):
-    operation: Literal["convert", "inner", "left", "union_all", "refresh", "filter", "project"]
+    operation: Literal["convert", "inner", "left", "union_all", "refresh", "filter", "project", "data_function"]
     inputs: list[Identifier] = Field(min_length=1, max_length=2)
+    function_id: Identifier | None = Field(default=None, exclude_if=lambda value: value is None)
+    function_version: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class DatasetSummary(QueryModel):
@@ -158,6 +160,7 @@ class DatasetGrant:
 
 class RowQuery(QueryModel):
     query: QuerySpec
+    columns: list[Identifier] | None = Field(default=None, min_length=1, max_length=100)
     group_selected: bool = False
     histogram_bin: int | None = Field(default=None, ge=0, le=39)
     expected_revision: str | None = Field(default=None, max_length=120)

@@ -18,5 +18,6 @@
 - [ADR-0014 Cross Table 및 Pivot 구현 전략](./0014.md)
 - [ADR-0015 Workspace Layout 및 UI Architecture](./0015.md)
 - [ADR-0016 문서 운영 권한 및 감사 조회](./0016.md)
+- [ADR-0017 데이터 함수 실행 경계](./0017.md)
 
 [Phase 2 진입 승인 안건](approval-phase-2.md)

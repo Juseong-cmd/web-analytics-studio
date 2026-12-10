@@ -108,7 +108,8 @@ def create_impala_app():
     app = create_app(verifier=verifier, grants=grants,
                       engines={"impala": ImpalaEngine(connection), "duckdb": DuckDBEngine(upload_connection)},
                       documents=configured_documents(), uploads=configured_uploads(),
-                      operator_group=settings.document_operator_group, auditor_group=settings.document_auditor_group)
+                      operator_group=settings.document_operator_group, auditor_group=settings.document_auditor_group,
+                      data_functions=os.environ.get("WAS_ENABLE_DATA_FUNCTIONS") == "1")
 
     if directory := os.environ.get("WAS_FRONTEND_DIST"):
         from .web import serve_workspace

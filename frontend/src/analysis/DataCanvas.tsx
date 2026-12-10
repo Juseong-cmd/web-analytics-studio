@@ -67,6 +67,7 @@ export function DataCanvas({ dataset, datasets, token, onRegister }: {
   return <details className="scheme-controls">
     <summary>Data canvas</summary>
     <p>{dataset.title}</p>
+    {dataset.lineage?.function_id && <p>{dataset.lineage.function_id} · v{dataset.lineage.function_version}</p>}
     <Lineage dataset={dataset} datasets={datasets} />
     {dataset.type_editable && <form onSubmit={(event) => void submit(event)}>
       <label>Transform

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "robust_outliers", "version": "1.0.0", "runtime": "python",
+    "title": "Robust outlier scores", "description": "Compute modified z-scores using median absolute deviation.",
+    "script": "robust_outliers.py",
+    "inputs": [{"id": "value", "kind": "number"}],
+    "parameters": [{"id": "threshold", "default": 3.5, "minimum": 0.01, "maximum": 100}],
+    "outputs": [{"id": "value", "kind": "number"}, {"id": "score", "kind": "number"}, {"id": "outlier", "kind": "boolean"}]
+  },
+  {
+    "id": "linear_fit", "version": "1.0.0", "runtime": "r",
+    "title": "Linear regression and residuals", "description": "Fit a line and return fitted values and residuals for complete pairs.",
+    "script": "linear_fit.R",
+    "inputs": [{"id": "x", "kind": "number"}, {"id": "y", "kind": "number"}],
+    "parameters": [],
+    "outputs": [{"id": "x", "kind": "number"}, {"id": "y", "kind": "number"}, {"id": "fitted", "kind": "number"}, {"id": "residual", "kind": "number"}]
+  }
+]
