@@ -51,3 +51,14 @@ FastAPI가 제공하는 OpenAPI에서 필드 타입과 오류 계약을 확인�
 | GET /api/v1/documents/{id}/export | 내보내기 권한과 전체 데이터셋 접근을 확인한 뒤 저장된 분석 JSON 반환 |
 
 문서 조회의 `access`는 실제 편집·내보내기 가능 여부, `locked`는 제한된 위젯의 페이지 ID와 위치를 반환한다. 권한이 없는 문서는 404를, 읽을 수 있는 문서의 금지된 동작은 403을 반환한다. 문서 컨텍스트 조회는 `X-Analysis-Document`에 문서 ID를 전송한다. 문서 ACL을 확인한 후 호출자 데이터셋 권한과 캐시 경계를 적용한다. [상세 계약](../specifications/advanced-analysis-collaboration.md)
+
+
+## 운영
+
+| 요청 | 동작 |
+| --- | --- |
+| GET /api/ready | 구성된 문서·업로드 저장소의 준비 상태. HTTP 200 또는 503 |
+| GET /api/v1/datasets/{id}/refresh-history | 소유한 파일의 현재 버전, 최신 성공 갱신 및 최근 20개 실행 |
+| POST /api/v1/datasets/upload | 기존 호환 파일 갱신에는 `X-Refresh-Dataset`으로 소유한 데이터셋 ID를 전달 |
+
+운영 절차와 배포 책임은 [운영 절차](../roadmap/operations-runbook.md)에 기록한다.

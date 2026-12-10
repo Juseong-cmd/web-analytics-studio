@@ -14,11 +14,11 @@ npm --prefix frontend run build
 | --- | --- |
 | `WAS_FRONTEND_DIST` | 절대 또는 실행 디렉터리 기준의 `frontend/dist` 경로. 런타임은 빌드된 HTML과 assets를 API와 같은 출처에서 제공한다. |
 | `WAS_POSTGRES_DSN` | 영속 PostgreSQL 문서 메타데이터 연결. 최초 실행에서 문서·버전·공유·감사 테이블을 초기화한다. |
-| `WAS_UPLOAD_ROOT` | 쓰기 가능한 영속 경로. 파일 스냅샷은 사용자별 해시 경로에 저장한다. 단일 운영 인스턴스에서 로컬 파일과 메타데이터의 수명 주기를 함께 관리한다. |
+| `WAS_UPLOAD_ROOT` | 서비스를 시작하기 전에 준비한 쓰기 가능한 영속 경로. 파일 스냅샷은 사용자별 해시 경로에 저장한다. 단일 운영 인스턴스에서 로컬 파일과 메타데이터의 수명 주기를 함께 관리한다. |
 | `WAS_ANALYTICS_CONFIG_FILE` | 신뢰하는 발급자, audience, JWKS, 읽기 전용 연결과 논리 데이터셋 등록. 서비스 계정 비밀 값은 외부 Secret Store에서 주입한다. |
 
 ```sh
-python -m uvicorn backend.app.impala_runtime:create_impala_app --factory --host 127.0.0.1 --port 8000
+python -m uvicorn backend.app.impala_runtime:create_impala_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 ## 배포 확인
@@ -31,3 +31,5 @@ python -m uvicorn backend.app.impala_runtime:create_impala_app --factory --host 
 ## 자원 및 검증 범위
 
 원천 행 표는 25행 단위로 조회하고, 분석 요청과 결과·업로드 크기를 제한한다. DuckDB의 조회 실행 시한은 기본 15초다. 결과 캐시는 불변 데이터 리비전과 정책이 확인될 때 사용자 키를 포함해 사용한다. 관계는 현재 방향과 한 단계의 키 집합을 사용한다. P2의 다중 노드 캐시·관리자 역할·예약 갱신은 별도 범위이며, 가용성과 데이터 복구 목표는 배포 환경에서 확정한다.
+
+운영 프로브, 공동 백업과 복구 검증, 파일 갱신 이력은 [운영 절차](operations-runbook.md)를 따른다.
