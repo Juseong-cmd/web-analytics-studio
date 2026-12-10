@@ -1,9 +1,10 @@
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 
 from backend.app.demo import demo_grant
-from backend.app.query.engines import ImpalaEngine
+from backend.app.query.engines import ImpalaEngine, format_rows
 from backend.app.query.models import FilterSpec, QuerySpec
 from backend.app.query.planner import InvalidQuery
 
@@ -82,3 +83,9 @@ def test_impala_cleans_up_on_execution_failure():
     with pytest.raises(TimeoutError):
         run(ImpalaEngine(lambda: connection))
     assert cursor.cancelled and cursor.closed and connection.closed
+
+
+def test_precise_values_use_strings_when_required_by_browser_transport():
+    result = format_rows([(2**53, Decimal("12345.123456789"), 1)], 1)
+    assert result.rows[0].group == str(2**53)
+    assert result.rows[0].value == "12345.123456789"

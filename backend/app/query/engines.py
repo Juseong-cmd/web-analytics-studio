@@ -1,10 +1,16 @@
+import logging
 from contextlib import closing, suppress
 from datetime import date
 from decimal import Decimal
+from time import perf_counter
 from typing import Protocol
 
 from .models import DatasetGrant, QueryResult, QuerySpec, ResultRow
 from .planner import build_plan, duckdb_identifier
+
+
+_LOGGER = logging.getLogger("uvicorn.error.analytics_query")
+_JS_SAFE_INTEGER = 2**53 - 1
 
 
 class QueryEngine(Protocol):
@@ -14,7 +20,7 @@ class QueryEngine(Protocol):
 def json_cell(value):
     if isinstance(value, date):
         return value.isoformat()
-    if isinstance(value, Decimal):
+    if isinstance(value, Decimal) or (type(value) is int and abs(value) > _JS_SAFE_INTEGER):
         return str(value)
     return value
 
@@ -47,13 +53,16 @@ class ImpalaEngine:
 
     def execute(self, query: QuerySpec, grant: DatasetGrant) -> QueryResult:
         plan = build_plan(query, grant)
+        started = perf_counter()
         with closing(self._connect()) as connection, closing(connection.cursor()) as cursor:
+            ready = perf_counter()
             try:
                 cursor.execute(plan.sql, plan.parameters, configuration={
                     "paramstyle": "qmark",
                     "EXEC_TIME_LIMIT_S": str(self._execution_seconds),
                     "FETCH_ROWS_TIMEOUT_MS": str(self._execution_seconds * 1000),
                 })
+                executed = perf_counter()
                 # Drivers may return fewer rows than requested before reaching EOF.
                 records = []
                 while len(records) <= plan.limit:
@@ -61,8 +70,14 @@ class ImpalaEngine:
                     if not batch:
                         break
                     records.extend(batch)
+                fetched = perf_counter()
             except Exception:
                 with suppress(Exception):
                     cursor.cancel_operation()
                 raise
+        _LOGGER.info(
+            "impala_connect_ms=%.2f impala_execute_ms=%.2f impala_fetch_ms=%.2f rows=%d",
+            (ready - started) * 1000, (executed - ready) * 1000,
+            (fetched - executed) * 1000, len(records),
+        )
         return format_rows(records, plan.limit)

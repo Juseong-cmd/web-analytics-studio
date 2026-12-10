@@ -24,7 +24,7 @@
 1. 필터·집계와 응답 제한을 Impala에 전달하고, 운영에서 테이블 파티션 키에 맞춘 필터를 요구할 수 있게 구성한다.
 2. 데이터 버전 또는 신뢰할 수 있는 갱신 신호가 없는 외부 소스에서는 결과 캐시를 비활성화한다. 캐시 키에는 검증한 발급자·주체, 정책 리비전, 데이터셋·버전, 정규화된 QuerySpec이 들어간다. TTL은 권한 검사를 대신하지 않는다.
 3. 동일 사용자·데이터 버전·쿼리에 한해 실행 중 요청을 합친다. 실패한 응답은 저장하지 않는다. 정해진 캐시 항목 수와 동시 DB 요청 한도로 메모리 및 동시성을 제한한다.
-4. 서비스에서 권한 확인 후 캐시 조회 시간, 연결 및 실행을 포함한 DB 왕복 시간, 적중 여부, 응답 행 수를 구분한다. 운영에서는 풀 대기, 최초 연결, Impala 프로파일의 스캔·계획·큐 비용, fetch·전송, 브라우저 렌더링을 별도 측정한다.
+4. 서비스에서 권한 확인 후 캐시 조회 시간, DB 왕복 시간, Impala 연결·실행·fetch 시간, 적중 여부, 응답 행 수를 구분한다. 운영에서는 풀 대기, 최초 연결, Impala 프로파일의 스캔·계획·큐 비용, fetch·전송, 브라우저 렌더링을 별도 측정한다.
 5. 운영 SLA는 실제 대표 테이블과 필터를 대상으로 캐시 비활성, 동일 권한의 적중, 동시 부하 상황의 p50/p95와 스캔 바이트를 측정한 후 정한다. 클러스터의 중간 결과 캐시 지원 여부는 운영 버전에서 조사한다. [Impala Query Profile](https://docs.cloudera.com/cdp-private-cloud-base/latest/impala-reference/topics/impala-profile.html) [중간 결과 캐시](https://docs.cloudera.com/cdw-runtime/cloud/tune-impala/topics/impala-intermediate-results-cache.html)
 
 ## 검증
