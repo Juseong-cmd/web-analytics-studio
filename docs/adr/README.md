@@ -17,3 +17,5 @@
 - [ADR-0013 다중 사용자 상태 및 데이터 격리](./0013.md)
 - [ADR-0014 Cross Table 및 Pivot 구현 전략](./0014.md)
 - [ADR-0015 Workspace Layout 및 UI Architecture](./0015.md)
+
+[Phase 2 진입 승인 안건](approval-phase-2.md)

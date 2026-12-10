@@ -1,0 +1,18 @@
+{
+  "name": "web-analytics-studio-browser-pocs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test mosaic.test.mjs && playwright test",
+    "dev": "vite --host 127.0.0.1 --port 5175 --strictPort"
+  },
+  "dependencies": {
+    "@uwdata/mosaic-core": "0.35.1",
+    "@uwdata/mosaic-sql": "0.35.1",
+    "echarts": "6.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "vite": "8.4.2"
+  }
+}

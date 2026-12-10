@@ -35,3 +35,4 @@ npm run test:e2e
 - [아키텍처](docs/architecture/system.md) 및 [ADR](docs/adr/README.md)
 - [벤치마킹](docs/benchmarking/plan.md) 및 [테스트 전략](docs/testing/strategy.md)
 - [기여 안내](CONTRIBUTING.md), [보안 정책](SECURITY.md), [변경 이력](CHANGELOG.md)
+- [실측 벤치마킹](docs/benchmarking/results.md), [보안·라이선스 검토](docs/security/dependency-review.md), [Phase 2 승인 안건](docs/adr/approval-phase-2.md)
