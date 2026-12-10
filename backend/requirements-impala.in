@@ -1,0 +1,2 @@
+-c requirements.txt
+impyla==0.24.0

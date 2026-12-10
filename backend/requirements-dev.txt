@@ -18,12 +18,24 @@ certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+    # via
+    #   -c backend/requirements.txt
+    #   cryptography
 click==8.5.1
     # via
     #   -c backend/requirements.txt
     #   uvicorn
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
+cryptography==51.0.1
+    # via
+    #   -c backend/requirements.txt
+    #   pyjwt
+duckdb==1.4.5
+    # via
+    #   -c backend/requirements.txt
+    #   -r backend/requirements.in
 fastapi==0.166.0
     # via
     #   -c backend/requirements.txt
@@ -52,6 +64,10 @@ packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via pytest
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via
+    #   -c backend/requirements.txt
+    #   cffi
 pydantic==2.14.4
     # via
     #   -c backend/requirements.txt
@@ -62,6 +78,10 @@ pydantic-core==2.50.5
     #   pydantic
 pygments==2.21.0
     # via pytest
+pyjwt==2.15.1
+    # via
+    #   -c backend/requirements.txt
+    #   -r backend/requirements.in
 pytest==9.2.0
     # via -r backend/requirements-dev.in
 starlette==1.10.0

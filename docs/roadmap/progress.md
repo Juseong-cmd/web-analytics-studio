@@ -23,3 +23,7 @@
 제품 인증·격리, 분석 엔진, 핵심 의미와 인터랙션은 승인 안건에 기록했다. [이슈 #3](https://github.com/Juseong-cmd/web-analytics-studio/issues/3) · [승인 안건](../adr/approval-phase-2.md)
 
 `main`은 생성 시점에 보호 규칙이 비활성화되어 있었다. 초기 CI가 확인한 필수 검사 이름을 향후 규칙에 연결할 수 있다. [초기 CI](https://github.com/Juseong-cmd/web-analytics-studio/actions/runs/48480762260)
+
+## Phase 2 진행 기록
+
+외부 Impala 조회와 상위 연동 서비스의 OIDC 인증을 아키텍처에 반영했다. 등록 데이터셋 목록, 집계 API, 합성 데이터 탐색 화면, 조건부 결과 캐시와 계약 대역 검증을 추가했다. PostgreSQL 문서 저장, 파일 업로드, Brush·원천 행 Marking 및 피벗은 후속 기능이다. 운영 인증 전달 방식과 Impala 데이터 권한, 접속 경로 및 실제 호출 지연은 배포 환경에서 확인한다. [계약](../specifications/federated-query.md) · [테스트](../testing/query-foundation.md)

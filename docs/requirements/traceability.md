@@ -15,6 +15,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-DATA-009 | Approved | [명세](../specifications/analysis.md) | 0009 | — | — |
 | REQ-DATA-010 | Approved | [명세](../specifications/analysis.md) | 0009 | — | — |
 | REQ-DATA-011 | Approved | [명세](../specifications/analysis.md) | 0009 | — | — |
+| REQ-DATA-012 | In Progress | [명세](../specifications/federated-query.md) | 0004 / 0009 | [Impala Adapter](../../backend/app/query/engines.py) | [검증](../testing/query-foundation.md) |
 | REQ-WORK-001 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-WORK-002 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-WORK-003 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
@@ -28,7 +29,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-WORK-011 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-WORK-012 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-WORK-013 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
-| REQ-VIS-001 | Approved | [명세](../ux/workspace.md) | 0005 / 0014 | — | — |
+| REQ-VIS-001 | In Progress | [명세](../ux/workspace.md) | 0005 / 0014 | [Bar 렌더러](../../frontend/src/analysis/BarChart.tsx) | [조회 기반 검증](../testing/query-foundation.md) |
 | REQ-VIS-002 | Approved | [명세](../ux/workspace.md) | 0005 / 0014 | — | — |
 | REQ-VIS-003 | Approved | [명세](../ux/workspace.md) | 0005 / 0014 | — | — |
 | REQ-VIS-004 | Approved | [명세](../ux/workspace.md) | 0005 / 0014 | — | — |
@@ -85,15 +86,16 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-DOC-008 | Approved | [명세](../specifications/analysis.md) | 0006 | — | — |
 | REQ-SEC-001 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-002 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
-| REQ-SEC-003 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
+| REQ-SEC-003 | In Progress | [명세](../security/threat-model.md) | 0012 / 0013 | [인가 경계](../../backend/app/main.py) | [조회 기반 검증](../testing/query-foundation.md) |
 | REQ-SEC-004 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-005 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-006 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
-| REQ-SEC-007 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
+| REQ-SEC-007 | In Progress | [명세](../security/threat-model.md) | 0012 / 0013 | [쿼리 계획](../../backend/app/query/planner.py) | [조회 기반 검증](../testing/query-foundation.md) |
 | REQ-SEC-008 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-009 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-010 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
 | REQ-SEC-011 | Approved | [명세](../security/threat-model.md) | 0012 / 0013 | — | — |
+| REQ-SEC-012 | In Progress | [명세](../specifications/federated-query.md) | 0013 | [자격 증명 검증기](../../backend/app/identity.py) | [검증](../testing/query-foundation.md) |
 | REQ-UX-001 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-UX-002 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-UX-003 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
@@ -110,7 +112,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-ARCH-001 | Verified | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | [React](../../frontend/src/main.tsx), [FastAPI](../../backend/app/main.py) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-ARCH-002 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
 | REQ-ARCH-003 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
-| REQ-ARCH-004 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
+| REQ-ARCH-004 | In Progress | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | [렌더러](../../frontend/src/analysis/BarChart.tsx), [엔진](../../backend/app/query/engines.py) | [조회 기반 검증](../testing/query-foundation.md) |
 | REQ-ARCH-005 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
 | REQ-ARCH-006 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
 | REQ-ARCH-007 | Approved | [명세](../architecture/system.md) | 0001–0005 / 0009 / 0010 | — | — |
@@ -121,7 +123,8 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-PERF-003 | Verified | [명세](../benchmarking/plan.md) | 0004 / 0011 | [HTTP PoC](../../benchmarks/duckdb_http_poc.py), [브라우저 PoC](../../benchmarks/browser/echarts.spec.mjs) | [실측](../benchmarking/results.md) |
 | REQ-PERF-004 | In Progress | [명세](../benchmarking/plan.md) | 0004 / 0011 | [HTTP 부하 PoC](../../benchmarks/duckdb_http_poc.py) | [동시 요청 및 연결 재사용](../benchmarking/results.md) |
 | REQ-PERF-005 | Verified | [명세](../benchmarking/plan.md) | 0004 / 0011 | [측정 코드](../../benchmarks/duckdb_poc.py) | [실측](../benchmarking/results.md) |
-| REQ-PERF-006 | Approved | [명세](../benchmarking/plan.md) | 0004 / 0011 | — | — |
+| REQ-PERF-006 | In Progress | [명세](../benchmarking/plan.md) | 0004 / 0011 | [캐시와 제한](../../backend/app/query/service.py) | [조회 기반 검증](../testing/query-foundation.md) |
+| REQ-PERF-007 | In Progress | [명세](../specifications/federated-query.md) | 0004 / 0009 | [쿼리 캐시](../../backend/app/query/service.py) | [검증](../testing/query-foundation.md) |
 | REQ-QA-001 | In Progress | [명세](../testing/strategy.md) | 0011 | [계약 테스트](../../backend/tests/test_health.py) | [개발 기반 검증](../testing/bootstrap-results.md) |
 | REQ-QA-002 | Approved | [명세](../testing/strategy.md) | 0011 | — | — |
 | REQ-QA-003 | In Progress | [명세](../testing/strategy.md) | 0011 | [스모크 테스트](../../e2e/bootstrap.spec.ts) | [개발 기반 검증](../testing/bootstrap-results.md) |
