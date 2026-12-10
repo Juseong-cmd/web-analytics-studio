@@ -10,15 +10,15 @@ async function connect(page: Page, token = "synthetic-e2e-token", url = "/demo")
 test("validates and persists calculated columns and aggregate expressions", async ({ page }) => {
   await connect(page);
   await page.getByText("Calculations", { exact: true }).click();
-  await page.getByLabel("Formula", { exact: true }).fill("sum(missing)");
+  await page.getByRole("textbox", { name: "Formula", exact: true }).fill("sum(missing)");
   await expect(page.getByText("Unknown column", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Apply expression" })).toBeDisabled();
   await page.getByLabel("Calculation type").selectOption("column");
   await page.getByLabel("Calculated column name").fill("doubled");
-  await page.getByLabel("Formula", { exact: true }).fill("coalesce(amount, 0) * 2");
+  await page.getByRole("textbox", { name: "Formula", exact: true }).fill("coalesce(amount, 0) * 2");
   await page.getByRole("button", { name: "Add calculated column" }).click();
   await page.getByLabel("Calculation type").selectOption("aggregate");
-  await page.getByLabel("Formula", { exact: true }).fill("sum(doubled) / count_rows()");
+  await page.getByRole("textbox", { name: "Formula", exact: true }).fill("sum(doubled) / count_rows()");
   await page.getByRole("button", { name: "Apply expression" }).click();
   const north = page.getByRole("table", { name: "Group summary" }).getByRole("row", { name: /North/ });
   await expect(north.getByRole("cell").first()).toHaveText("13.333333333333334");
@@ -31,7 +31,7 @@ test("validates and persists calculated columns and aggregate expressions", asyn
   await expect(north.getByRole("cell").first()).toHaveText("13.333333333333334");
   await page.getByText("Calculations", { exact: true }).click();
   await page.getByRole("button", { name: "Edit doubled" }).click();
-  await page.getByLabel("Formula", { exact: true }).fill("coalesce(amount, 0) * 3");
+  await page.getByRole("textbox", { name: "Formula", exact: true }).fill("coalesce(amount, 0) * 3");
   await page.getByRole("button", { name: "Update calculated column" }).click();
   await expect(north.getByRole("cell").first()).toHaveText("20");
 });

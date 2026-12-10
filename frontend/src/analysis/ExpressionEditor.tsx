@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { checkExpression, type Column, type ExpressionAdvice, type Visualization } from "./api";
 
 export function ExpressionEditor({ token, columns, chart, change }: {
   token: string; columns: Column[]; chart: Visualization; change: (chart: Visualization) => void;
 }) {
+  const formulaId = useId();
   const query = chart.query;
   const calculations = query.calculations ?? [];
   const [mode, setMode] = useState<"aggregate" | "column">(query.distribution || chart.kind === "rows" ? "column" : "aggregate");
@@ -62,7 +63,8 @@ export function ExpressionEditor({ token, columns, chart, change }: {
       <option value="column">Calculated column</option>
     </select></label>
     {!grouped && <label>Calculated column name<input value={name} maxLength={64} readOnly={editing} onChange={(event) => setName(event.target.value)} /></label>}
-    <label>Formula<textarea value={formula} maxLength={1024} rows={4} onChange={(event) => setFormula(event.target.value)} /></label>
+    <label htmlFor={formulaId}>Formula</label>
+    <textarea id={formulaId} value={formula} maxLength={1024} rows={4} onChange={(event) => setFormula(event.target.value)} />
     <label>Insert column<select value="" onChange={(event) => setFormula((raw) => raw + event.target.value)}>
       <option value="">Choose a column</option>
       {(advice?.columns ?? [...columns.map((column) => column.id), ...(grouped ? calculations.map((item) => item.name) : [])])
