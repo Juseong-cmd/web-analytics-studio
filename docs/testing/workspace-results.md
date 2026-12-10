@@ -16,3 +16,5 @@ macOS arm64, Python 3.12, Node.js 24, Chromium, PostgreSQL 17.12의 임시 DB와
 10만, 100만, 1,000만 합성 행을 다시 측정했다. 동일 연결의 1,000만 행 DuckDB 그룹 집계는 p95 17.69 ms, 로컬 HTTP 그룹 집계는 p95 25.81 ms, 로컬 HTTP 피벗은 p95 122.86 ms였다. 엔진 쿼리는 7회, HTTP 쿼리는 10회이며 이전과 동일한 고정 쿼리를 실행했다. 이 값은 운영 Impala 연결·원격 스캔·동시 사용자 수치를 포함하지 않는다.
 
 [엔진 재측정 원시 결과](../benchmarking/workspace-duckdb-results.jsonl) · [HTTP 재측정 원시 결과](../benchmarking/workspace-http-results.jsonl)
+
+첫 3개 OS CI에서는 화면 높이에 따른 드래그 대상 위치 때문에 재배치 검사가 실패했다. 드래그 데이터에 시각화 ID를 명시하고, 두 카드의 렌더링이 끝난 뒤 드롭 위치를 지정했다. 수정 후 로컬에서는 드래그 시나리오 3회 반복과 전체 브라우저 테스트 23개가 통과했다.
