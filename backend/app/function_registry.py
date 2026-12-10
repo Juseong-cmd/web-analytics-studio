@@ -170,6 +170,8 @@ def add_function_routes(app, caller, catalog, queries, uploads, registry):
         grant = catalog(actor).get(request.dataset_id)
         if function is None or grant is None:
             raise HTTPException(404, "Function or dataset unavailable")
+        if grant.engine != "duckdb":
+            raise HTTPException(403, "Function results can be saved only from local snapshots")
         if function.runtime == "r" and registry.rscript is None:
             raise HTTPException(503, "R runtime unavailable")
         available = {field.id: field.kind for field in grant.summary.columns}

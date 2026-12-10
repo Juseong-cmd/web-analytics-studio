@@ -2,12 +2,14 @@ import asyncio
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from backend.app.demo import create_demo
+from backend.app.demo import DEMO_PRINCIPAL, DemoIdentity, create_demo, demo_grant
 from backend.app.function_registry import FunctionFailure, FunctionRegistry
+from backend.app.main import create_app
 from backend.app.uploads import UploadStore
 
 OWNER = {"Authorization": "Bearer owner"}
@@ -84,6 +86,22 @@ def test_registered_r_function_uses_actual_r_runtime(tmp_path):
             values = [item["values"] for item in output.json()["rows"]]
             assert [item["fitted"] for item in values] == pytest.approx([3, 5, 7])
             assert [item["residual"] for item in values] == pytest.approx([0, 0, 0])
+
+    asyncio.run(run())
+
+
+def test_rejects_persistent_outputs_from_external_grants(tmp_path):
+    async def run():
+        external = replace(demo_grant(), engine="impala")
+        uploads = UploadStore(tmp_path)
+        app = create_app(verifier=DemoIdentity("owner"), grants={DEMO_PRINCIPAL: {external.summary.id: external}},
+                         uploads=uploads, data_functions=True)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/v1/data-functions/robust_outliers/runs", headers=OWNER, json={
+                "version": "1.0.0", "dataset_id": external.summary.id, "inputs": {"value": "amount"},
+            })
+            assert response.status_code == 403, response.text
+            assert not uploads.grants(DEMO_PRINCIPAL)
 
     asyncio.run(run())
 
