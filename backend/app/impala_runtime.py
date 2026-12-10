@@ -29,6 +29,7 @@ class Settings(BaseModel):
     issuer: Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
     audience: str = Field(min_length=1)
     jwks_path: Path
+    groups_claim: str | None = None
     impala_host: str
     impala_port: int = Field(ge=1, le=65535)
     impala_auth: Literal["LDAP", "GSSAPI"]
@@ -53,7 +54,7 @@ def create_impala_app():
     # URL normalization must not alter the issuer claim.
     issuer = configuration["issuer"]
     verifier = JwtAccessTokenIdentity(
-        issuer=issuer, audience=settings.audience,
+        issuer=issuer, audience=settings.audience, groups_claim=settings.groups_claim,
         jwks=loads(settings.jwks_path.read_text(encoding="utf-8")),
     )
 

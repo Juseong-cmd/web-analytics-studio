@@ -7,11 +7,7 @@
 | GET /api/health | 200, JSON `{"status":"ok"}` | 개발 환경 연결 검증 |
 | GET /openapi.json | OpenAPI JSON | API 및 응답 스키마 조회 |
 
-## 제품 API 초안
-
-`/api/v1/sources`의 업로드·메타데이터·미리보기, `/api/v1/documents`의 생성·조회·저장·복제, `/api/v1/query`의 집계·피벗, 선택 데이터 조회·내보내기를 설계한다. 사용자 경계는 ADR-0013 승인 후 정의한다.
-
-저장 시 `If-Match`로 리비전을 전달하고 불일치 시 412를 반환하는 방안을 검토한다. Type Generation은 백엔드 스키마를 파일로 내보내고 생성물 드리프트를 CI에서 확인하는 후보를 ADR-0010에 기록한다.
+FastAPI가 제공하는 OpenAPI에서 필드 타입과 오류 계약을 확인할 수 있다. Type Generation 검토는 [ADR-0010](../adr/0010.md)에 기록한다.
 
 ## 집계 API
 
@@ -32,13 +28,26 @@
 | 요청 | 동작 |
 | --- | --- |
 | GET /api/v1/capabilities, GET /api/v1/example | 활성화된 기능과 합성 예제 문서 조회 |
-| GET /api/v1/documents, POST /api/v1/documents | 소유 문서 목록 및 신규 문서·복제·임포트 저장 |
+| GET /api/v1/documents, POST /api/v1/documents | 열람 가능한 문서 목록 및 신규 문서·복제·임포트 저장 |
 | GET /api/v1/documents/{id}, PUT /api/v1/documents/{id} | 문서 및 ETag 읽기, `If-Match: "1"` 형태의 리비전과 함께 저장 |
-| GET /api/v1/documents/{id}/revisions | 소유 문서의 최근 리비전 목록 |
+| GET /api/v1/documents/{id}/revisions | 소유자와 편집자에게 허용되는 최근 리비전 목록 |
 | GET /api/v1/documents/{id}/revisions/{revision} | 이전 스냅샷 읽기. 복원은 이 스냅샷을 현재 ETag로 다시 저장 |
 | POST /api/v1/datasets/upload | 바이너리 파일 본문과 `X-Dataset-Name` 및 `X-Dataset-Format` 헤더로 파일 등록 |
 | POST /api/v1/datasets/{id}/type | 업로드 소스의 지정 컬럼을 변환하여 새 버전 등록 |
 | POST /api/v1/datasets/transform | 소유한 두 파일 스냅샷의 Inner/Left Join 및 Union All |
 | POST /api/v1/rows | `query`와 선택적인 그룹·열 키, `expected_revision`, `offset`·`limit`에 따라 원천 행 조회 |
 
-원천 행 선택 가능한 집계 응답은 `source_revision`을 반환한다. 제한 집계에는 `selection`의 `revision` 및 원천 행 ID 배열을 전달한다. 리비전 불일치는 422, 외부 데이터 무권한은 404, 저장 ETag 누락은 428, 저장 리비전 충돌은 412다. 원천 행과 문서 응답은 인증 및 현재 소유 범위를 확인한다.
+원천 행 선택 가능한 집계 응답은 `source_revision`을 반환한다. 제한 집계에는 `selection`의 `revision` 및 원천 행 ID 배열을 전달한다. 리비전 불일치는 422, 외부 데이터 무권한은 404, 저장 ETag 누락은 428, 저장 리비전 충돌은 412다. 원천 행과 문서 응답은 인증 및 현재 문서 권한과 호출자 데이터셋 접근 범위를 확인한다.
+
+## 계산식과 공유
+
+| 요청 | 동작 |
+| --- | --- |
+| POST /api/v1/expressions/check | 검증된 데이터셋에서 수식 타입, 함수 제안 또는 오류 위치 반환 |
+| POST /api/v1/query | `calculations`, `expression`, `distribution`, `comparison_measure`, `pivot_totals`에 따른 결과 계산 |
+| GET /api/v1/documents/{id}/shares | 소유자에게 사용자·그룹별 역할과 내보내기 권한 반환 |
+| PUT /api/v1/documents/{id}/shares | 소유자가 `kind`, `target`, `role`, 선택적인 `allow_export` 지정. 성공 시 204 |
+| DELETE /api/v1/documents/{id}/shares?kind=user&target=example | 소유자가 동일 공유 대상의 권한 회수. 성공 시 204 |
+| GET /api/v1/documents/{id}/export | 내보내기 권한과 전체 데이터셋 접근을 확인한 뒤 저장된 분석 JSON 반환 |
+
+문서 조회의 `access`는 실제 편집·내보내기 가능 여부, `locked`는 제한된 위젯의 페이지 ID와 위치를 반환한다. 권한이 없는 문서는 404를, 읽을 수 있는 문서의 금지된 동작은 403을 반환한다. 문서 컨텍스트 조회는 `X-Analysis-Document`에 문서 ID를 전송한다. 문서 ACL을 확인한 후 호출자 데이터셋 권한과 캐시 경계를 적용한다. [상세 계약](../specifications/advanced-analysis-collaboration.md)

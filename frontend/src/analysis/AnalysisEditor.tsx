@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import { editColumnType, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { ApiError, calculatedColumns, exportDocument, twoDimensions, editColumnType, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
   type AnalysisSpec, type AnalysisSummary, type Capabilities, type Cell, type Dataset, type Filter, type Kind, type Visualization } from "./api";
+import { SharingPanel } from "./SharingPanel";
 import { DataCanvas } from "./DataCanvas";
 import { FilterProperties, QueryProperties } from "./QueryProperties";
 import { type Marks, VisualizationPanel } from "./VisualizationPanel";
@@ -11,9 +12,9 @@ function createChart(dataset: Dataset): Visualization {
       aggregation: "count_rows", measure: null, filters: [], limit: 50 } };
 }
 
-function newAnalysis(dataset: Dataset): AnalysisSpec {
+function newAnalysis(dataset?: Dataset): AnalysisSpec {
   return { schema_version: 1, title: "Untitled analysis",
-    pages: [{ id: crypto.randomUUID(), title: "Page 1", visualizations: [createChart(dataset)] }] };
+    pages: [{ id: crypto.randomUUID(), title: "Page 1", visualizations: dataset ? [createChart(dataset)] : [] }] };
 }
 
 function download(analysis: AnalysisSpec) {
@@ -35,6 +36,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const [history, setHistory] = useState(() => resetHistory(newAnalysis(datasets[0])));
   const { draft, past, future } = history;
   const [current, setCurrent] = useState<AnalysisDocument>();
+  const [sharing, setSharing] = useState(false);
   const [documents, setDocuments] = useState<AnalysisSummary[]>([]);
   const [pageId, setPageId] = useState("");
   const [chartId, setChartId] = useState("");
@@ -66,10 +68,19 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const active = page.visualizations.find((item) => item.id === chartId) ?? page.visualizations[0];
   const dataset = datasets.find((item) => item.id === active?.query.dataset_id);
   const schemes = draft.filter_schemes ?? [];
+  const localCalculatedFilters = active?.query.filters.some((filter) => active.query.calculations?.some((item) => item.name === filter.column));
   const availableSchemes = schemes.filter((scheme) => scheme.dataset_id === dataset?.id);
   const properties = draft.properties ?? [];
   const availableProperties = properties.filter((item) => item.dataset_id === dataset?.id);
   const boundProperty = properties.find((item) => item.id === active?.property_id);
+  const canEdit = current?.access.can_edit ?? true;
+  const canExport = current?.access.can_export ?? true;
+  const lockedPositions = new Set(current?.locked.filter((item) => item.page_id === page.id).map((item) => item.position));
+  const visiblePositions = Array.from({ length: page.visualizations.length + lockedPositions.size }, (_, position) => position)
+    .filter((position) => !lockedPositions.has(position));
+  const lockedWidget = (position: number) => <article key={position} className="locked-visualization">
+    Visualization locked · Dataset access required
+  </article>;
   const titleDirty = current ? JSON.stringify(draft) !== JSON.stringify(current.analysis) : !!past.length;
 
   useEffect(() => {
@@ -84,7 +95,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   }, [token, capabilities.documents]);
 
   useEffect(() => {
-    if (!current) { setRevisions([]); return; }
+    if (!current?.access.can_edit) { setRevisions([]); return; }
     const controller = new AbortController();
     listRevisions(token, current.id, controller.signal).then((items) => {
       if (!controller.signal.aborted) setRevisions(items);
@@ -94,16 +105,62 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     return () => controller.abort();
   }, [current, token]);
 
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("document");
+    if (id && capabilities.documents) void open(id);
+  }, [token, capabilities.documents]);
+
+  useEffect(() => {
+    if (!current) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function refresh() {
+      if (!current || checking || document.hidden) return;
+      checking = true;
+      try {
+        const record = await loadDocument(token, current.id, controller.signal);
+        if (controller.signal.aborted) return;
+        if (JSON.stringify([record.access, record.locked]) !== JSON.stringify([current.access, current.locked]) ||
+            (!canEdit && record.revision !== current.revision)) {
+          reset(record.analysis, record);
+          setInfo("Document access or revision updated.");
+        }
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+          reset(newAnalysis(datasets[0]));
+          setDocuments((items) => items.filter((item) => item.id !== current.id));
+          setInfo("");
+          setError("Analysis access has ended.");
+        }
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = window.setInterval(() => void refresh(), 15_000);
+    const onVisible = () => void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [current, token, canEdit, datasets]);
+
   function resetMarkRequests() {
     requests.current.forEach((controller) => controller.abort());
     requests.current.clear();
   }
 
   function edit(change: (analysis: AnalysisSpec) => AnalysisSpec) {
+    if (!canEdit) return;
     setHistory((before) => ({ past: [...before.past.slice(-49), before.draft], draft: change(before.draft), future: [] }));
   }
 
   function undo() {
+    if (!canEdit) return;
     setHistory((before) => {
       if (!before.past.length) return before;
       return { past: before.past.slice(0, -1), draft: before.past[before.past.length - 1], future: [before.draft, ...before.future] };
@@ -112,6 +169,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   }
 
   function redo() {
+    if (!canEdit) return;
     setHistory((before) => {
       if (!before.future.length) return before;
       return { past: [...before.past, before.draft], draft: before.future[0], future: before.future.slice(1) };
@@ -131,6 +189,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   function reset(newDraft: AnalysisSpec, record?: AnalysisDocument) {
     setHistory(resetHistory(newDraft));
     setCurrent(record);
+    setSharing(false);
     setPageId("");
     setChartId("");
     setPreviewRevision("");
@@ -149,9 +208,11 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   }
 
   async function persist(duplicate = false) {
+    if (duplicate ? !canExport || !canEdit : !canEdit) return;
     setBusy(true);
     setError("");
     try {
+      if (duplicate && current) await exportDocument(token, current.id);
       const spec = duplicate ? { ...draft, title: "Copy of " + draft.title.slice(0, 110) } : draft;
       const record = await saveDocument(token, spec, duplicate ? undefined : current);
       updateList(record);
@@ -195,6 +256,10 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     try {
       const version = await getRevision(token, current.id, Number(previewRevision), controller.signal);
       if (controller.signal.aborted) return;
+      if (!version.access.can_edit) {
+        setError("This revision contains locked data.");
+        return;
+      }
       edit(() => version.analysis);
       setEpoch((value) => value + 1);
       setInfo(`Loaded revision ${version.revision} as a draft`);
@@ -321,6 +386,17 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     });
   }
 
+  async function exportAnalysis() {
+    try {
+      if (current) {
+        const saved = await exportDocument(token, current.id);
+        download(current.access.role === "owner" ? draft : saved);
+      } else download(draft);
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  }
+
   return <div ref={editor} className="workspace-editor" onKeyDown={(event) => {
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z" ||
         (event.target as HTMLElement).matches("input,textarea,[contenteditable]")) return;
@@ -328,7 +404,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     if (event.shiftKey) redo(); else undo();
   }}>
     <div className="workspace-toolbar">
-      <label>Analysis title<input value={draft.title} maxLength={120}
+      <label>Analysis title<input value={draft.title} maxLength={120} readOnly={!canEdit}
         onChange={(event) => edit((analysis) => ({ ...analysis, title: event.target.value }))} /></label>
       <label>Open analysis<select value={current?.id ?? ""} disabled={busy || !capabilities.documents} onChange={(event) => void open(event.target.value)}>
         <option value="">Choose a saved analysis</option>
@@ -341,10 +417,12 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         void getExample(token).then((example) => { reset(example); setInfo("Loaded example analysis"); })
           .catch((failure: Error) => setError(failure.message)).finally(() => setBusy(false));
       }}>Load example workspace</button>}
-      <button type="button" disabled={busy || !capabilities.documents || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
-      <button type="button" disabled={busy || !capabilities.documents || !draft.title.trim()} onClick={() => void persist(true)}>Duplicate analysis</button>
-      <button type="button" onClick={() => download(draft)}>Export JSON</button>
-      {current && revisions.length > 1 && <>
+      <button type="button" disabled={busy || !capabilities.documents || !canEdit || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
+      <button type="button" disabled={busy || !capabilities.documents || !canEdit || !canExport || !draft.title.trim()} onClick={() => void persist(true)}>Duplicate analysis</button>
+      <button type="button" disabled={!canExport} onClick={() => void exportAnalysis()}>Export JSON</button>
+      {current?.access.role === "owner" && <button type="button" aria-expanded={sharing}
+        onClick={() => setSharing(!sharing)}>Share analysis</button>}
+      {canEdit && current && revisions.length > 1 && <>
         <label>Version history<select value={previewRevision} onChange={(event) => setPreviewRevision(event.target.value)}>
           <option value="">Choose a previous revision</option>
           {revisions.filter((revision) => revision !== current.revision).map((revision) =>
@@ -353,9 +431,9 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         <button type="button" disabled={busy || !previewRevision} onClick={() => void restoreRevision()}>Restore as draft</button>
       </>}
       <label>Import analysis JSON<input type="file" accept=".json" disabled={busy || !capabilities.documents} onChange={importDocument} /></label>
-      {capabilities.uploads && <><label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy}
+      {capabilities.uploads && <><label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !canEdit}
         onChange={(event) => void importData(event)} /></label>
-      <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active}
+      <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active || !canEdit}
         onChange={(event) => void importData(event, true)} /></label></>}
       <label>Marking scheme
         <select aria-label="Marking scheme" value={markScheme} onChange={(event) => { resetMarkRequests(); setMarkScheme(event.target.value); }}>
@@ -379,30 +457,31 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         void toggle?.catch(() => setError("Fullscreen is unavailable."));
       }}>Toggle fullscreen</button>
     </div>
+    {sharing && current?.access.role === "owner" && <SharingPanel key={current.id} token={token} id={current.id} />}
     {(info || titleDirty) && <p>{info}{titleDirty && " · Unsaved changes"}</p>}
     {error && <p role="alert">{error}</p>}
     <nav aria-label="Analysis pages" className="workspace-tabs">
       {draft.pages.map((item) => <button type="button" key={item.id} aria-current={item.id === page.id ? "page" : undefined}
         onClick={() => { setPageId(item.id); setChartId(""); }}>{item.title || "Untitled page"}</button>)}
-      <button type="button" disabled={draft.pages.length >= 20} onClick={() => {
+      <button type="button" disabled={!canEdit || draft.pages.length >= 20} onClick={() => {
         const next = { id: crypto.randomUUID(), title: `Page ${draft.pages.length + 1}`, visualizations: [] };
         edit((analysis) => ({ ...analysis, pages: [...analysis.pages, next] }));
         setPageId(next.id);
       }}>Add page</button>
-      <button type="button" disabled={draft.pages.length < 2} onClick={() =>
+      <button type="button" disabled={!canEdit || draft.pages.length < 2} onClick={() =>
         edit((analysis) => ({ ...analysis, pages: analysis.pages.filter((item) => item.id !== page.id) }))}>Delete page</button>
-      <label>Page name<input value={page.title} maxLength={120} onChange={(event) =>
+      <label>Page name<input value={page.title} maxLength={120} readOnly={!canEdit} onChange={(event) =>
         edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
           item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
-      <button type="button" disabled={page.visualizations.length >= 20} onClick={() => {
+      <button type="button" disabled={!canEdit || !datasets.length || page.visualizations.length >= 20} onClick={() => {
         const next = createChart(dataset ?? datasets[0]);
         editCharts((items) => [...items, next]);
         setChartId(next.id);
       }}>Add visualization</button>
     </nav>
-    <div className="analysis-layout" data-sidebars={`${Boolean(showData && dataset)}-${Boolean(showProperties && dataset)}`}
+    <div className="analysis-layout" data-sidebars={`${Boolean(showData && canEdit && dataset)}-${Boolean(showProperties && canEdit && dataset)}`}
       style={{ "--properties-width": `${propertiesWidth}px` } as CSSProperties}>
-      {showData && active && dataset && <aside aria-label="Data and filters" className="data-pane">
+      {showData && canEdit && active && dataset && <aside aria-label="Data and filters" className="data-pane">
         <label className="dataset-picker">Data source
           <select aria-label="Data source" value={dataset.id} onChange={(event) => {
             const next = datasets.find((item) => item.id === event.target.value);
@@ -432,13 +511,14 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
             </select>
           </label>
           <label>New scheme name<input value={schemeName} maxLength={120} onChange={(event) => setSchemeName(event.target.value)} /></label>
-          <button type="button" disabled={!schemeName.trim() || !active.query.filters.length || schemes.length >= 20}
+          <button type="button" disabled={localCalculatedFilters || !schemeName.trim() || !active.query.filters.length || schemes.length >= 20}
             onClick={() => {
               edit((analysis) => ({ ...analysis, filter_schemes: [...schemes, {
                 id: crypto.randomUUID(), title: schemeName.trim(), dataset_id: dataset.id, filters: active.query.filters,
               }] }));
               setSchemeName("");
             }}>Save filters as scheme</button>
+          {localCalculatedFilters && <p>Calculated filters apply to this visualization.</p>}
         </div>
         <details className="scheme-controls">
           <summary>Document properties</summary>
@@ -464,26 +544,31 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
           <button type="button" disabled={!propertyName.trim() || !propertyColumn || properties.length >= 20}
             onClick={() => setProperty(false)}>Add document property</button>
         </details>
-        <FilterProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active} token={token} change={editChart} />
+        <FilterProperties key={`${active.id}:${epoch}`} columns={calculatedColumns(dataset.columns, active.query)} chart={active} token={token} documentId={current?.id} change={editChart} />
       </aside>}
       <div className="visualization-grid">
-        {!page.visualizations.length && <p>Add a visualization to this page.</p>}
+        {!page.visualizations.length && !lockedPositions.size && <p>{canEdit ? "Add a visualization to this page." : "This page has no visualizations."}</p>}
         {page.visualizations.map((chart, index) => {
           const data = datasets.find((item) => item.id === chart.query.dataset_id);
+          const columns = data ? calculatedColumns(data.columns, chart.query) : [];
           const scheme = schemes.find((item) => item.id === chart.filter_scheme_id);
           const prop = properties.find((item) => item.id === chart.property_id);
           const filters: Filter[] = [...chart.query.filters, ...(scheme?.filters ?? [])];
           if (prop) filters.push({ column: prop.column, operator: prop.value === null ? "is_null" : "eq", value: prop.value });
           let groupBy = chart.query.group_by;
           if (groupBy && chart.drill?.active) {
-            const kind = data?.columns.find((column) => column.id === groupBy)?.kind;
+            const kind = columns.find((column) => column.id === groupBy)?.kind;
             const raw = chart.drill.group;
             const value = typeof raw === "string" && (kind === "integer" || kind === "number") ? Number(raw) : raw;
             filters.push({ column: groupBy, operator: value === null ? "is_null" : "eq", value });
             groupBy = chart.drill.next_column;
           }
           const displayChart = { ...chart, query: { ...chart.query, group_by: groupBy, filters } };
-          return <article key={chart.id} data-span={chart.span} data-active={chart.id === active?.id}
+          const position = visiblePositions[index];
+          const previous = index > 0 ? visiblePositions[index - 1] : -1;
+          return <Fragment key={chart.id}>
+            {Array.from(lockedPositions).filter((slot) => slot > previous && slot < position).map(lockedWidget)}
+            <article data-span={chart.span} data-active={chart.id === active?.id}
             style={{ "--visualization-height": `${chart.height ?? 270}px` } as CSSProperties}
             onDragOver={(event) => {
               if (event.dataTransfer.types.includes(VISUALIZATION_DRAG)) {
@@ -500,14 +585,14 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
               const menu = event.currentTarget.querySelector("details");
               if (menu) { event.preventDefault(); menu.open = true; menu.querySelector("summary")?.focus(); }
             }}>
-              <button type="button" draggable onDragStart={(event) => {
+              <button type="button" draggable={canEdit} onDragStart={(event) => {
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData(VISUALIZATION_DRAG, chart.id);
               }} onClick={() => setChartId(chart.id)}
-                aria-pressed={chart.id === active?.id}>Edit {chart.title || "visualization"}</button>
-              {chart.id === active?.id && <label>Visualization title<input value={chart.title} maxLength={120}
+                aria-pressed={chart.id === active?.id}>{canEdit ? "Edit" : "View"} {chart.title || "visualization"}</button>
+              {canEdit && chart.id === active?.id && <label>Visualization title<input value={chart.title} maxLength={120}
                 onChange={(event) => editChart({ ...chart, title: event.target.value })} /></label>}
-              <details>
+              {canEdit && <details>
                 <summary>Visualization actions</summary>
                 <div>
                   <button type="button" disabled={index === 0} onClick={() => move(chart.id, index - 1)}>Move earlier</button>
@@ -521,31 +606,31 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
                   }}>Duplicate visualization</button>
                   <button type="button" onClick={() => editCharts((items) => items.filter((item) => item.id !== chart.id))}>Delete visualization</button>
                 </div>
-              </details>
+              </details>}
             </div>
-            {data && chart.id === active?.id && chart.kind !== "rows" && <div className="chart-axes">
+            {data && canEdit && chart.id === active?.id && chart.kind !== "rows" && !chart.query.distribution && <div className="chart-axes">
               <label>Chart X axis<select value={chart.query.group_by ?? ""} onChange={(event) => {
                 const group = event.target.value || null;
-                const twoGroups = chart.kind === "stacked" || chart.kind === "pivot";
+                const twoGroups = twoDimensions(chart.kind);
                 const split = twoGroups && chart.query.split_by === group
-                  ? data.columns.find((column) => column.id !== group)?.id
+                  ? columns.find((column) => column.id !== group)?.id
                   : !group || chart.query.split_by === group ? null : chart.query.split_by;
                 editChart({ ...chart, drill: null, query: { ...chart.query, group_by: group, split_by: split,
                   shape_by: !group || chart.query.shape_by === group || chart.query.shape_by === split ? null : chart.query.shape_by } });
               }}>
-                {chart.kind !== "stacked" && chart.kind !== "pivot" && <option value="">Entire dataset</option>}
-                {data.columns.map((column) => <option key={column.id}>{column.id}</option>)}
+                {!twoDimensions(chart.kind) && chart.kind !== "combo" && <option value="">Entire dataset</option>}
+                {columns.map((column) => <option key={column.id}>{column.id}</option>)}
               </select></label>
-              {chart.query.aggregation !== "count_rows" && <label>Chart Y axis
+              {!chart.query.expression && chart.query.aggregation !== "count_rows" && <label>Chart Y axis
                 <select value={chart.query.measure ?? ""} onChange={(event) =>
                   editChart({ ...chart, query: { ...chart.query, measure: event.target.value } })}>
-                  {data.columns.filter((column) => !["sum", "avg"].includes(chart.query.aggregation)
+                  {columns.filter((column) => !["sum", "avg"].includes(chart.query.aggregation)
                     || ["integer", "number"].includes(column.kind)).map((column) =>
                     <option key={column.id}>{column.id}</option>)}
                 </select>
               </label>}
             </div>}
-            {data ? <VisualizationPanel key={data.id} dataset={data} chart={displayChart} token={token}
+            {data ? <VisualizationPanel key={`${data.id}:${epoch}:${chart.kind}`} dataset={data} chart={displayChart} token={token} documentId={current?.id} canExport={canExport}
               marks={marks[markScheme]?.[data.id]} run={runs[chart.id] ?? 0}
               beginMark={() => {
                 const key = JSON.stringify([markScheme, data.id]);
@@ -555,25 +640,26 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
                 return controller;
               }}
               cancelMark={() => requests.current.get(JSON.stringify([markScheme, data.id]))?.abort()}
-              onDrill={chart.drill && !chart.drill.active ? (group) =>
+              onDrill={canEdit && chart.drill && !chart.drill.active ? (group) =>
                 editChart({ ...chart, drill: { ...chart.drill!, active: true, group } }) : undefined}
               changeMarks={(change) => setMarks((values) => ({ ...values, [markScheme]: {
                 ...values[markScheme], [data.id]: change(values[markScheme]?.[data.id]),
               } }))} />
               : <p role="alert">This visualization's dataset is unavailable.</p>}
-          </article>;
+          </article></Fragment>;
         })}
+        {Array.from(lockedPositions).filter((slot) => slot > (visiblePositions.at(-1) ?? -1)).map(lockedWidget)}
       </div>
-      {showProperties && active && dataset && <div className="properties-pane">
+      {showProperties && canEdit && active && dataset && <div className="properties-pane">
         <label>Properties width<input type="range" min="170" max="300" step="10" value={propertiesWidth}
           onChange={(event) => setPropertiesWidth(Number(event.target.value))} /></label>
-        <QueryProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active}
+        <QueryProperties key={`${active.id}:${epoch}`} columns={dataset.columns} chart={active} token={token}
           change={editChart} run={() => setRuns((values) => ({ ...values, [active.id]: (values[active.id] ?? 0) + 1 }))} />
       </div>}
     </div>
     <footer className="workspace-status">
       <span>{draft.pages.length} pages · {page.visualizations.length} visualizations · {markScheme}</span>
-      <span>{current ? `Revision ${current.revision}` : "New document"}</span>
+      <span>{current ? `Revision ${current.revision} · ${current.access.role}` : "New document"}</span>
     </footer>
   </div>;
 }

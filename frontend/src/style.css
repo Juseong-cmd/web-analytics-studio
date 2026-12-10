@@ -145,3 +145,11 @@ a { color: #195b61; }
 }
 .table-overflow th, .table-overflow td { overflow-wrap: normal; word-break: normal; }
 .table-overflow button { white-space: nowrap; }
+
+.trellis-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.trellis-grid h3 { margin: .35rem 0; }
+[data-emphasized="true"] { background: #f6e8b5; color: #503413; font-weight: 700; }
+.sharing-panel { padding: .6rem; border: 1px solid #c7d2df; }
+.sharing-panel form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+.sharing-panel li { margin-block: .35rem; }
+.locked-visualization { padding: .8rem; }

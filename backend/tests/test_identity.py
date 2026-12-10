@@ -28,6 +28,12 @@ def test_delegated_access_token_is_verified(signing_key):
                           headers={"typ": "at+jwt", "kid": "a", **headers})
 
     assert identity.verify(token({})) == Principal(ISSUER, "analyst")
+    groups = JwtAccessTokenIdentity(issuer=ISSUER, audience=AUDIENCE, groups_claim="groups",
+                                     jwks={"keys": [{**key, "kid": "a"}]})
+    assert groups.verify(token({"groups": ["reviewers", "reviewers"]})).groups == {"reviewers"}
+    assert identity.verify(token({"groups": ["reviewers"]})).groups == set()
+    with pytest.raises(IdentityError):
+        groups.verify(token({"groups": "reviewers"}))
     for invalid in [
         token({"aud": "another-service"}), token({"iss": "https://other.example"}),
         token({"exp": now - 1}), token({}, typ="JWT"), token({}, kid="unknown"),

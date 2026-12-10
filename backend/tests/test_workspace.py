@@ -209,3 +209,99 @@ def test_rejects_chunked_json_over_limit_before_parsing():
             assert (await client.get("/api/v1/documents", headers=OWNER)).json() == []
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("repository", ["memory", "postgres"])
+def test_document_sharing_roles_dataset_projection_and_revocation(repository):
+    import os
+    from dataclasses import replace
+
+    if repository == "postgres":
+        dsn = os.environ.get("WAS_TEST_POSTGRES_DSN")
+        if not dsn:
+            pytest.skip("Set WAS_TEST_POSTGRES_DSN to run PostgreSQL integration")
+        repo = PostgresDocuments(dsn)
+        repo.initialize()
+    else:
+        repo = MemoryDocuments()
+
+    visitor = Principal(DEMO_PRINCIPAL.issuer, "visitor", frozenset({"reviewers"}))
+    outsider = Principal("foreign-issuer", visitor.subject, visitor.groups)
+    external = {"Authorization": "Bearer external"}
+
+    class SharingIdentity(Identity):
+        def verify(self, token):
+            if token == "visitor":
+                return visitor
+            if token == "external":
+                return outsider
+            return super().verify(token)
+
+    async def run():
+        grant = demo_grant()
+        restricted = replace(grant, summary=grant.summary.model_copy(update={"id": "restricted"}))
+        grants = {DEMO_PRINCIPAL: {grant.summary.id: grant, "restricted": restricted},
+                  visitor: {grant.summary.id: grant}, outsider: {grant.summary.id: grant}}
+        app = create_app(verifier=SharingIdentity(), grants=grants,
+                         engines={"duckdb": DuckDBEngine(readings_connection)}, documents=repo)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            spec = an_analysis()
+            charts = spec["pages"][0]["visualizations"]
+            charts.append({**charts[0], "id": str(uuid4()), "title": "Hidden metric",
+                           "query": {**QUERY, "dataset_id": "restricted", "expression": "sum(amount) + 999"}})
+            response = await client.post("/api/v1/documents", headers=OWNER, json=spec)
+            assert response.status_code == 201, response.text
+            identifier = response.json()["id"]
+            url = "/api/v1/documents/" + identifier
+            share = {"kind": "group", "target": "reviewers", "role": "viewer"}
+            assert (await client.put(url + "/shares", headers=OWNER, json=share)).status_code == 204
+            assert (await client.get(url, headers=external)).status_code == 404
+            assert identifier in {row["id"] for row in (await client.get("/api/v1/documents", headers=VISITOR)).json()}
+            response = await client.get(url, headers=VISITOR)
+            visible = response.json()
+            assert visible["access"] == {"role": "viewer", "can_edit": False, "can_export": False}
+            assert response.headers["Cache-Control"] == "no-store"
+            assert visible["locked"] == [{"page_id": spec["pages"][0]["id"], "position": 1}]
+            assert len(visible["analysis"]["pages"][0]["visualizations"]) == 1
+            assert all(secret not in response.text for secret in ("restricted", "Hidden metric", "+ 999"))
+            assert (await client.get(url + "/revisions/1", headers=VISITOR)).status_code == 403
+            assert (await client.get(url + "/export", headers=VISITOR)).status_code == 403
+            assert (await client.put(url + "/shares", headers=VISITOR, json=share)).status_code == 403
+            assert (await client.get(url + "/shares", headers=OWNER)).json() == [{**share, "allow_export": False}]
+            direct = {"kind": "user", "target": "visitor", "role": "editor", "allow_export": True}
+            assert (await client.put(url + "/shares", headers=OWNER, json=direct)).status_code == 204
+            editor = {**VISITOR, "If-Match": '"1"'}
+            assert (await client.put(url, headers=editor, json=visible["analysis"])).status_code == 403
+
+            context = {**VISITOR, "X-Analysis-Document": identifier}
+            for expected_cache in ("miss", "hit"):
+                allowed = await client.post("/api/v1/query", headers=context, json=QUERY)
+                assert allowed.status_code == 200 and allowed.json()["cache"] == expected_cache
+            assert (await client.post("/api/v1/query", headers=context,
+                                      json={**QUERY, "dataset_id": "restricted"})).status_code == 404
+            grants[visitor]["restricted"] = restricted
+            assert (await client.get(url + "/export", headers=VISITOR)).status_code == 200
+            changed = await client.put(url, headers=editor, json={**spec, "title": "Edited by collaborator"})
+            assert changed.status_code == 200 and changed.json()["revision"] == 2
+            assert (await client.get(url, headers=OWNER)).json()["analysis"]["title"] == "Edited by collaborator"
+
+            assert (await client.delete(url + "/shares", headers=OWNER,
+                                        params={"kind": "group", "target": "reviewers"})).status_code == 204
+            assert (await client.delete(url + "/shares", headers=OWNER,
+                                        params={"kind": "user", "target": "visitor"})).status_code == 204
+            assert (await client.get(url, headers=VISITOR)).status_code == 404
+            assert (await client.post("/api/v1/query", headers=context, json=QUERY)).status_code == 404
+            assert (await client.post("/api/v1/rows", headers=context, json={"query": QUERY})).status_code == 404
+            assert (await client.post("/api/v1/query", headers=VISITOR, json=QUERY)).status_code == 200
+            if repository == "postgres":
+                with repo._connect() as connection:
+                    events = connection.execute(
+                        "SELECT action, kind, target FROM analysis_share_audit WHERE id = %s ORDER BY sequence",
+                        (identifier,),
+                    ).fetchall()
+            else:
+                events = [event[2:] for event in repo._share_events]
+            assert events == [("grant", "group", "reviewers"), ("grant", "user", "visitor"),
+                              ("revoke", "group", "reviewers"), ("revoke", "user", "visitor")]
+
+    asyncio.run(run())

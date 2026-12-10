@@ -10,6 +10,9 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import Field, model_validator
 
+from .document_access import (
+    DocumentAccess, DocumentForbidden, DocumentMissing, RevisionConflict, ShareGrant, access_for,
+)
 from .query.models import FilterSpec, Identifier, Principal, QueryModel, QuerySpec, Value
 
 Title = Annotated[str, Field(min_length=1, max_length=120)]
@@ -41,19 +44,27 @@ class DrillSpec(QueryModel):
 class Visualization(QueryModel):
     id: Annotated[UUID, Field(strict=False)]
     title: Title
-    kind: Literal["bar", "stacked", "line", "scatter", "pie", "donut", "kpi", "table", "rows", "pivot"]
+    kind: Literal["bar", "stacked", "line", "scatter", "pie", "donut", "kpi", "table", "rows", "pivot", "histogram", "boxplot", "heatmap", "treemap", "trellis", "combo"]
     query: QuerySpec
     span: int = Field(default=2, ge=1, le=2)
     height: int = Field(default=270, ge=180, le=500)
     display: ChartDisplay = Field(default_factory=ChartDisplay)
+    emphasis_threshold: float | int | None = None
     filter_scheme_id: Annotated[UUID, Field(strict=False)] | None = None
     property_id: Annotated[UUID, Field(strict=False)] | None = None
     drill: DrillSpec | None = None
 
     @model_validator(mode="after")
     def validate_kind(self):
-        if self.kind in {"pivot", "stacked"} and not (self.query.group_by and self.query.split_by):
+        if self.kind in {"pivot", "stacked", "heatmap", "trellis"} and not (self.query.group_by and self.query.split_by):
             raise ValueError("Two group columns are required")
+        if self.query.pivot_totals and self.kind != "pivot":
+            raise ValueError("Pivot totals require a cross table")
+        expected_distribution = self.kind if self.kind in {"histogram", "boxplot"} else None
+        if self.query.distribution != expected_distribution:
+            raise ValueError("Distribution settings must match the chart type")
+        if self.kind == "combo" and not (self.query.group_by and self.query.comparison_measure):
+            raise ValueError("Combination charts require a group and comparison measure")
         if self.drill is not None and (
             not self.query.group_by or self.drill.next_column in (self.query.group_by, self.query.split_by, self.query.shape_by)
         ):
@@ -119,10 +130,17 @@ class AnalysisSpec(QueryModel):
         return self
 
 
+class LockedVisualization(QueryModel):
+    page_id: UUID
+    position: int
+
+
 class AnalysisDocument(QueryModel):
     id: UUID
     revision: int
     analysis: AnalysisSpec
+    access: DocumentAccess = Field(default_factory=DocumentAccess)
+    locked: list[LockedVisualization] = Field(default_factory=list)
 
 
 class AnalysisSummary(QueryModel):
@@ -131,74 +149,112 @@ class AnalysisSummary(QueryModel):
     revision: int
 
 
-class DocumentMissing(Exception):
-    pass
-
-
-class RevisionConflict(Exception):
-    pass
-
-
 class DocumentRepository(Protocol):
-    def summaries(self, owner: Principal) -> list[AnalysisSummary]: ...
-    def get(self, owner: Principal, identifier: UUID) -> AnalysisDocument: ...
-    def create(self, owner: Principal, analysis: AnalysisSpec) -> AnalysisDocument: ...
-    def update(self, owner: Principal, identifier: UUID, revision: int,
-               analysis: AnalysisSpec) -> AnalysisDocument: ...
-    def revisions(self, owner: Principal, identifier: UUID) -> list[int]: ...
-    def revision(self, owner: Principal, identifier: UUID, revision: int) -> AnalysisDocument: ...
+    def summaries(self, actor: Principal) -> list[AnalysisSummary]: ...
+    def get(self, actor: Principal, identifier: UUID) -> AnalysisDocument: ...
+    def access(self, actor: Principal, identifier: UUID) -> DocumentAccess: ...
+    def create(self, actor: Principal, analysis: AnalysisSpec) -> AnalysisDocument: ...
+    def update(self, actor: Principal, identifier: UUID, revision: int,
+               analysis: AnalysisSpec, validate_existing=None) -> AnalysisDocument: ...
+    def revisions(self, actor: Principal, identifier: UUID) -> list[int]: ...
+    def revision(self, actor: Principal, identifier: UUID, revision: int) -> AnalysisDocument: ...
+    def shares(self, actor: Principal, identifier: UUID) -> list[ShareGrant]: ...
+    def set_share(self, actor: Principal, identifier: UUID, share: ShareGrant) -> None: ...
+    def remove_share(self, actor: Principal, identifier: UUID, kind: str, target: str) -> None: ...
 
 
 class MemoryDocuments:
     def __init__(self):
         self._records = {}
         self._history = {}
+        self._shares = {}
+        self._share_events = []
         self._lock = Lock()
 
-    def summaries(self, owner):
-        with self._lock:
-            return [AnalysisSummary(id=record.id, title=record.analysis.title, revision=record.revision)
-                    for (principal, _), record in self._records.items() if principal == owner]
+    def _access(self, actor, identifier):
+        if identifier not in self._records:
+            raise DocumentMissing
+        owner, _ = self._records[identifier]
+        return access_for(actor, owner, self._shares[identifier].values())
 
-    def get(self, owner, identifier):
+    def summaries(self, actor):
         with self._lock:
-            try:
-                return self._records[owner, identifier]
-            except KeyError:
-                raise DocumentMissing from None
+            summaries = []
+            for identifier, (_, record) in self._records.items():
+                try:
+                    self._access(actor, identifier)
+                except DocumentMissing:
+                    continue
+                summaries.append(AnalysisSummary(id=record.id, title=record.analysis.title,
+                                                 revision=record.revision))
+            return summaries
 
-    def create(self, owner, analysis):
+    def get(self, actor, identifier):
+        with self._lock:
+            access = self._access(actor, identifier)
+            return self._records[identifier][1].model_copy(update={"access": access})
+
+    def access(self, actor, identifier):
+        with self._lock:
+            return self._access(actor, identifier)
+
+    def create(self, actor, analysis):
         document = AnalysisDocument(id=uuid4(), revision=1, analysis=analysis)
         with self._lock:
-            self._records[owner, document.id] = document
-            self._history[owner, document.id] = {1: document}
+            self._records[document.id] = (actor, document)
+            self._history[document.id] = {1: document}
+            self._shares[document.id] = {}
         return document
 
-    def update(self, owner, identifier, revision, analysis):
+    def update(self, actor, identifier, revision, analysis, validate_existing=None):
         with self._lock:
-            previous = self._records.get((owner, identifier))
-            if previous is None:
-                raise DocumentMissing
+            access = self._access(actor, identifier)
+            if not access.can_edit:
+                raise DocumentForbidden
+            owner, previous = self._records[identifier]
             if previous.revision != revision:
                 raise RevisionConflict
+            if validate_existing:
+                validate_existing(previous.analysis)
             document = AnalysisDocument(id=identifier, revision=revision + 1, analysis=analysis)
-            self._records[owner, identifier] = document
-            self._history[owner, identifier][document.revision] = document
-            return document
+            self._records[identifier] = (owner, document)
+            self._history[identifier][document.revision] = document
+            return document.model_copy(update={"access": access})
 
-    def revisions(self, owner, identifier):
+    def revisions(self, actor, identifier):
         with self._lock:
-            history = self._history.get((owner, identifier))
-            if history is None:
-                raise DocumentMissing
-            return sorted(history, reverse=True)[:100]
+            if not self._access(actor, identifier).can_edit:
+                raise DocumentForbidden
+            return sorted(self._history[identifier], reverse=True)[:100]
 
-    def revision(self, owner, identifier, revision):
+    def revision(self, actor, identifier, revision):
         with self._lock:
+            access = self._access(actor, identifier)
+            if not access.can_edit:
+                raise DocumentForbidden
             try:
-                return self._history[owner, identifier][revision]
+                return self._history[identifier][revision].model_copy(update={"access": access})
             except KeyError:
                 raise DocumentMissing from None
+
+    def _manage(self, actor, identifier):
+        if self._access(actor, identifier).role != "owner":
+            raise DocumentForbidden
+        return self._shares[identifier]
+
+    def shares(self, actor, identifier):
+        with self._lock:
+            return list(self._manage(actor, identifier).values())
+
+    def set_share(self, actor, identifier, share):
+        with self._lock:
+            self._manage(actor, identifier)[share.kind, share.target] = share
+            self._share_events.append((actor, identifier, "grant", share.kind, share.target))
+
+    def remove_share(self, actor, identifier, kind, target):
+        with self._lock:
+            if self._manage(actor, identifier).pop((kind, target), None):
+                self._share_events.append((actor, identifier, "revoke", kind, target))
 
 
 class PostgresDocuments:
@@ -233,56 +289,92 @@ class PostgresDocuments:
                 )
             """)
             connection.execute("""
+                CREATE TABLE IF NOT EXISTS analysis_document_shares (
+                    id uuid NOT NULL REFERENCES analysis_documents (id),
+                    kind text NOT NULL CHECK (kind IN ('user', 'group')),
+                    target text NOT NULL,
+                    role text NOT NULL CHECK (role IN ('viewer', 'editor')),
+                    allow_export boolean NOT NULL DEFAULT false,
+                    PRIMARY KEY (id, kind, target)
+                )
+            """)
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS analysis_share_audit (
+                    sequence bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    id uuid NOT NULL REFERENCES analysis_documents (id),
+                    issuer text NOT NULL,
+                    actor text NOT NULL,
+                    action text NOT NULL,
+                    kind text NOT NULL,
+                    target text NOT NULL,
+                    details jsonb NOT NULL,
+                    recorded_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            connection.execute("""
                 INSERT INTO analysis_document_revisions (id, revision, analysis)
                 SELECT id, revision, analysis FROM analysis_documents
                 ON CONFLICT DO NOTHING
             """)
 
-    def summaries(self, owner):
+    def _load(self, connection, actor, identifier, *, lock=False):
+        suffix = " FOR UPDATE" if lock else ""
+        row = connection.execute("""
+            SELECT id, revision, analysis, issuer, subject FROM analysis_documents
+            WHERE issuer = %s AND id = %s
+        """ + suffix, (actor.issuer, identifier)).fetchone()
+        if row is None:
+            raise DocumentMissing
+        owner = Principal(row[3], row[4])
+        shares = self._listed_shares(connection, identifier) if actor != owner else ()
+        return row[:3], access_for(actor, owner, shares)
+
+    def summaries(self, actor):
         with self._connect() as connection:
             fetched = connection.execute("""
-                SELECT id, analysis->>'title', revision FROM analysis_documents
-                WHERE issuer = %s AND subject = %s ORDER BY id
-            """, (owner.issuer, owner.subject)).fetchall()
+                SELECT d.id, d.analysis->>'title', d.revision FROM analysis_documents d
+                WHERE d.issuer = %s AND (d.subject = %s OR EXISTS (
+                    SELECT 1 FROM analysis_document_shares s WHERE s.id = d.id AND
+                    ((s.kind = 'user' AND s.target = %s) OR (s.kind = 'group' AND s.target = ANY(%s)))
+                )) ORDER BY d.id
+            """, (actor.issuer, actor.subject, actor.subject, list(actor.groups))).fetchall()
         return [AnalysisSummary(id=identifier, title=title, revision=revision)
                 for identifier, title, revision in fetched]
 
-    def get(self, owner, identifier):
+    def get(self, actor, identifier):
         with self._connect() as connection:
-            row = connection.execute("""
-                SELECT id, revision, analysis FROM analysis_documents
-                WHERE issuer = %s AND subject = %s AND id = %s
-            """, (owner.issuer, owner.subject, identifier)).fetchone()
-        if row is None:
-            raise DocumentMissing
-        return self._document(row)
+            row, access = self._load(connection, actor, identifier)
+        return self._document(row, access)
 
-    def create(self, owner, analysis):
+    def access(self, actor, identifier):
+        with self._connect() as connection:
+            _, access = self._load(connection, actor, identifier)
+        return access
+
+    def create(self, actor, analysis):
         with self._connect() as connection:
             row = connection.execute("""
                 INSERT INTO analysis_documents (id, issuer, subject, revision, analysis)
                 VALUES (%s, %s, %s, 1, %s) RETURNING id, revision, analysis
-            """, (uuid4(), owner.issuer, owner.subject, Jsonb(analysis.model_dump(mode="json")))).fetchone()
+            """, (uuid4(), actor.issuer, actor.subject, Jsonb(analysis.model_dump(mode="json")))).fetchone()
             self._snapshot(connection, row)
         return self._document(row)
 
-    def update(self, owner, identifier, revision, analysis):
+    def update(self, actor, identifier, revision, analysis, validate_existing=None):
         with self._connect() as connection:
+            previous, access = self._load(connection, actor, identifier, lock=True)
+            if not access.can_edit:
+                raise DocumentForbidden
+            if previous[1] != revision:
+                raise RevisionConflict
+            if validate_existing:
+                validate_existing(self._document(previous).analysis)
             row = connection.execute("""
                 UPDATE analysis_documents SET analysis = %s, revision = revision + 1
-                WHERE issuer = %s AND subject = %s AND id = %s AND revision = %s
-                RETURNING id, revision, analysis
-            """, (Jsonb(analysis.model_dump(mode="json")), owner.issuer, owner.subject,
-                  identifier, revision)).fetchone()
-            if row is None:
-                owned = connection.execute("""
-                    SELECT 1 FROM analysis_documents WHERE issuer = %s AND subject = %s AND id = %s
-                """, (owner.issuer, owner.subject, identifier)).fetchone()
-                if owned is None:
-                    raise DocumentMissing
-                raise RevisionConflict
+                WHERE id = %s RETURNING id, revision, analysis
+            """, (Jsonb(analysis.model_dump(mode="json")), identifier)).fetchone()
             self._snapshot(connection, row)
-        return self._document(row)
+        return self._document(row, access)
 
     @staticmethod
     def _snapshot(connection, row):
@@ -291,35 +383,81 @@ class PostgresDocuments:
             INSERT INTO analysis_document_revisions (id, revision, analysis) VALUES (%s, %s, %s)
         """, (identifier, revision, Jsonb(analysis)))
 
-    def revisions(self, owner, identifier):
+    def revisions(self, actor, identifier):
         with self._connect() as connection:
+            _, access = self._load(connection, actor, identifier)
+            if not access.can_edit:
+                raise DocumentForbidden
             rows = connection.execute("""
-                SELECT versions.revision FROM analysis_document_revisions versions
-                JOIN analysis_documents documents ON documents.id = versions.id
-                WHERE documents.issuer = %s AND documents.subject = %s AND versions.id = %s
-                ORDER BY versions.revision DESC LIMIT 100
-            """, (owner.issuer, owner.subject, identifier)).fetchall()
-        if not rows:
-            raise DocumentMissing
+                SELECT revision FROM analysis_document_revisions WHERE id = %s
+                ORDER BY revision DESC LIMIT 100
+            """, (identifier,)).fetchall()
         return [row[0] for row in rows]
 
-    def revision(self, owner, identifier, revision):
+    def revision(self, actor, identifier, revision):
         with self._connect() as connection:
+            _, access = self._load(connection, actor, identifier)
+            if not access.can_edit:
+                raise DocumentForbidden
             row = connection.execute("""
-                SELECT versions.id, versions.revision, versions.analysis
-                FROM analysis_document_revisions versions
-                JOIN analysis_documents documents ON documents.id = versions.id
-                WHERE documents.issuer = %s AND documents.subject = %s
-                AND versions.id = %s AND versions.revision = %s
-            """, (owner.issuer, owner.subject, identifier, revision)).fetchone()
+                SELECT id, revision, analysis FROM analysis_document_revisions
+                WHERE id = %s AND revision = %s
+            """, (identifier, revision)).fetchone()
         if row is None:
             raise DocumentMissing
-        return self._document(row)
+        return self._document(row, access)
+
+    def _manage(self, connection, actor, identifier, *, lock=False):
+        _, access = self._load(connection, actor, identifier, lock=lock)
+        if access.role != "owner":
+            raise DocumentForbidden
 
     @staticmethod
-    def _document(row):
+    def _listed_shares(connection, identifier):
+        rows = connection.execute("""
+            SELECT kind, target, role, allow_export FROM analysis_document_shares
+            WHERE id = %s ORDER BY kind, target
+        """, (identifier,)).fetchall()
+        return [ShareGrant(kind=kind, target=target, role=role, allow_export=allow_export)
+                for kind, target, role, allow_export in rows]
+
+    def shares(self, actor, identifier):
+        with self._connect() as connection:
+            self._manage(connection, actor, identifier)
+            return self._listed_shares(connection, identifier)
+
+    def set_share(self, actor, identifier, share):
+        with self._connect() as connection:
+            self._manage(connection, actor, identifier, lock=True)
+            connection.execute("""
+                INSERT INTO analysis_document_shares (id, kind, target, role, allow_export)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (id, kind, target)
+                DO UPDATE SET role = EXCLUDED.role, allow_export = EXCLUDED.allow_export
+            """, (identifier, share.kind, share.target, share.role, share.allow_export))
+            self._audit(connection, actor, identifier, "grant", share.kind, share.target,
+                        {"role": share.role, "allow_export": share.allow_export})
+
+    def remove_share(self, actor, identifier, kind, target):
+        with self._connect() as connection:
+            self._manage(connection, actor, identifier, lock=True)
+            deleted = connection.execute("""
+                DELETE FROM analysis_document_shares WHERE id = %s AND kind = %s AND target = %s
+            """, (identifier, kind, target))
+            if deleted.rowcount:
+                self._audit(connection, actor, identifier, "revoke", kind, target, {})
+
+    @staticmethod
+    def _audit(connection, actor, identifier, action, kind, target, details):
+        connection.execute("""
+            INSERT INTO analysis_share_audit (id, issuer, actor, action, kind, target, details)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (identifier, actor.issuer, actor.subject, action, kind, target, Jsonb(details)))
+
+    @staticmethod
+    def _document(row, access=None):
         identifier, revision, analysis = row
-        return AnalysisDocument(id=identifier, revision=revision,
+        return AnalysisDocument(id=identifier, revision=revision, access=access or DocumentAccess(),
                                 analysis=AnalysisSpec.model_validate_json(json.dumps(analysis)))
 
 
