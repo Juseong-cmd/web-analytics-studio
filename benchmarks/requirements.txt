@@ -1,2 +1,2 @@
-duckdb==1.4.5
+duckdb==2.0.1
 perspective-python==5.12.0
