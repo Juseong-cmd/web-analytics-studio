@@ -345,7 +345,7 @@ export function QueryProperties({ columns: source, chart, charts, token, change,
         <label>Axis maximum<input type="number" step="any" value={display.maximum ?? ""}
           onChange={(event) => axisBound("maximum", event.target.value)} /></label>
       </details>
-      <button type="submit">Run query</button>
+      <button data-tone="primary" type="submit">Run query</button>
     </form>
   </aside>;
 }

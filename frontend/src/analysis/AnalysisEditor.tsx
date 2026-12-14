@@ -529,7 +529,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
           void getExample(token).then((example) => { reset(example); setInfo("Loaded example analysis"); })
             .catch((failure: Error) => setError(failure.message)).finally(() => setBusy(false));
         }}>Load example workspace</button>}
-        <button type="button" disabled={busy || !capabilities.documents || !canEdit || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
+        <button type="button" data-tone="primary" disabled={busy || !capabilities.documents || !canEdit || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
         <button type="button" disabled={busy || !capabilities.documents || !canEdit || !canExport || !draft.title.trim()} onClick={() => void persist(true)}>Duplicate analysis</button>
         <button type="button" disabled={!canExport} onClick={() => void exportAnalysis()}>Export JSON</button>
         {current?.access.role === "owner" && <button type="button" aria-expanded={sharing}
@@ -544,7 +544,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         </>}
         <label>Import analysis JSON<input type="file" accept=".json" disabled={busy || !capabilities.documents} onChange={importDocument} /></label>
       </div>
-      {capabilities.uploads && <div className="workspace-tool-group" role="group" aria-label="Data tools">
+      {capabilities.uploads && <div className="workspace-tool-group workspace-upload-tools" role="group" aria-label="Data tools">
         <label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !canEdit}
           onChange={(event) => void importData(event)} /></label>
         <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active || !canEdit}
@@ -566,7 +566,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
             setMarkScheme(markName.trim());
             setMarkName("");
           }}>Add marking scheme</button>
-        <button type="button" disabled={!canEdit || !datasets.length || page.visualizations.length >= 20} onClick={() => {
+        <button type="button" data-tone="primary" disabled={!canEdit || !datasets.length || page.visualizations.length >= 20} onClick={() => {
           const next = createChart(dataset ?? datasets[0]);
           editCharts((items) => [...items, next]);
           setChartId(next.id);
@@ -787,7 +787,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
           <label>Page name<input value={page.title} maxLength={120} onChange={(event) =>
             edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
               item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
-          <button type="button" disabled={busy || draft.pages.length < 2} onClick={() => {
+          <button type="button" data-tone="danger" disabled={busy || draft.pages.length < 2} onClick={() => {
             setPageToDelete(page.id);
             deletePageDialog.current?.showModal();
           }}>Delete page</button>
@@ -805,7 +805,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         You can undo this change before saving.</p>
       <div className="workspace-dialog-actions">
         <button type="button" onClick={() => deletePageDialog.current?.close()}>Cancel</button>
-        <button type="button" disabled={busy || !canEdit || draft.pages.length < 2 ||
+        <button type="button" data-tone="danger" disabled={busy || !canEdit || draft.pages.length < 2 ||
           !draft.pages.some((item) => item.id === pageToDelete)} onClick={() => {
           deletePageDialog.current?.close();
           edit((analysis) => ({ ...analysis, pages: analysis.pages.filter((item) => item.id !== pageToDelete) }));

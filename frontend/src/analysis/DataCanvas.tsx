@@ -101,7 +101,7 @@ export function DataCanvas({ dataset, datasets, token, onRegister }: {
           {right?.columns.map((item) => <option key={item.id}>{item.id}</option>)}
         </select></label>
       </>}
-      <button disabled={busy || (operation === "project" ? !projected.length : operation === "filter" ? !filterKey : !right || operation !== "union_all" && (!leftKey || !rightKey))}>Create snapshot</button>
+      <button data-tone="primary" disabled={busy || (operation === "project" ? !projected.length : operation === "filter" ? !filterKey : !right || operation !== "union_all" && (!leftKey || !rightKey))}>Create snapshot</button>
     </form>}
     {status && <p aria-live="polite">{status}</p>}
   </details>;
