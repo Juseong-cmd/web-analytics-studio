@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { ApiError, calculatedColumns, exportDocument, twoDimensions, editColumnType, getDatasets, getExample, getRevision, listDocuments, listRevisions, loadDocument, saveDocument, uploadDataset, type AnalysisDocument,
   type AnalysisSpec, type AnalysisSummary, type Capabilities, type Cell, type Dataset, type Filter, type Kind, type RelatedScope, type Visualization } from "./api";
 import { RelationshipEditor } from "./RelationshipEditor";
@@ -43,6 +43,9 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const [sharing, setSharing] = useState(false);
   const [documents, setDocuments] = useState<AnalysisSummary[]>([]);
   const [pageId, setPageId] = useState("");
+  const [pageToDelete, setPageToDelete] = useState<string>();
+  const deletePageDialog = useRef<HTMLDialogElement>(null);
+  const deletePageTitle = useId();
   const [chartId, setChartId] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -211,6 +214,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   }
 
   function reset(newDraft: AnalysisSpec, record?: AnalysisDocument) {
+    deletePageDialog.current?.close();
     setHistory(resetHistory(newDraft));
     setCurrent(record);
     setSharing(false);
@@ -506,83 +510,75 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     if (event.shiftKey) redo(); else undo();
   }}>
     <div className="workspace-toolbar">
-      <label>Analysis title<input value={draft.title} maxLength={120} readOnly={!canEdit}
-        onChange={(event) => edit((analysis) => ({ ...analysis, title: event.target.value }))} /></label>
-      <label>Open analysis<select value={current?.id ?? ""} disabled={busy || !capabilities.documents} onChange={(event) => void open(event.target.value)}>
-        <option value="">Choose a saved analysis</option>
-        {documents.map((document) => <option key={document.id} value={document.id}>{document.title}</option>)}
-      </select></label>
-      <button type="button" disabled={busy} onClick={() => { reset(newAnalysis(datasets[0])); setInfo(""); }}>New analysis</button>
-      {capabilities.example && <button type="button" disabled={busy} onClick={() => {
-        setBusy(true);
-        setError("");
-        void getExample(token).then((example) => { reset(example); setInfo("Loaded example analysis"); })
-          .catch((failure: Error) => setError(failure.message)).finally(() => setBusy(false));
-      }}>Load example workspace</button>}
-      <button type="button" disabled={busy || !capabilities.documents || !canEdit || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
-      <button type="button" disabled={busy || !capabilities.documents || !canEdit || !canExport || !draft.title.trim()} onClick={() => void persist(true)}>Duplicate analysis</button>
-      <button type="button" disabled={!canExport} onClick={() => void exportAnalysis()}>Export JSON</button>
-      {current?.access.role === "owner" && <button type="button" aria-expanded={sharing}
-        onClick={() => setSharing(!sharing)}>Share analysis</button>}
-      {canEdit && current && revisions.length > 1 && <>
-        <label>Version history<select value={previewRevision} onChange={(event) => setPreviewRevision(event.target.value)}>
-          <option value="">Choose a previous revision</option>
-          {revisions.filter((revision) => revision !== current.revision).map((revision) =>
-            <option key={revision} value={revision}>Revision {revision}</option>)}
+      <div className="workspace-tool-group" role="group" aria-label="Analysis tools">
+        <label>Analysis title<input value={draft.title} maxLength={120} readOnly={!canEdit}
+          onChange={(event) => edit((analysis) => ({ ...analysis, title: event.target.value }))} /></label>
+        <label>Open analysis<select value={current?.id ?? ""} disabled={busy || !capabilities.documents} onChange={(event) => void open(event.target.value)}>
+          <option value="">Choose a saved analysis</option>
+          {documents.map((document) => <option key={document.id} value={document.id}>{document.title}</option>)}
         </select></label>
-        <button type="button" disabled={busy || !previewRevision} onClick={() => void restoreRevision()}>Restore as draft</button>
-      </>}
-      <label>Import analysis JSON<input type="file" accept=".json" disabled={busy || !capabilities.documents} onChange={importDocument} /></label>
-      {capabilities.uploads && <><label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !canEdit}
-        onChange={(event) => void importData(event)} /></label>
-      <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active || !canEdit}
-        onChange={(event) => void importData(event, true)} /></label>
-      {dataset?.type_editable && <label>Refresh active file source<input type="file" accept=".csv,.tsv,.parquet"
-        disabled={busy || !canEdit} onChange={(event) => void importData(event, false, true)} /></label>}</>}
-      <label>Marking scheme
-        <select aria-label="Marking scheme" value={markScheme} onChange={(event) => { resetMarkRequests(); setMarkScheme(event.target.value); }}>
-          {markSchemes.map((scheme) => <option key={scheme}>{scheme}</option>)}
-        </select>
-      </label>
-      <label>New marking name<input value={markName} maxLength={60} onChange={(event) => setMarkName(event.target.value)} /></label>
-      <button type="button" disabled={!markName.trim() || markSchemes.includes(markName.trim()) || markSchemes.length >= 10}
-        onClick={() => {
-          resetMarkRequests();
-          setMarkSchemes([...markSchemes, markName.trim()]);
-          setMarkScheme(markName.trim());
-          setMarkName("");
-        }}>Add marking scheme</button>
-      <button type="button" disabled={!past.length} onClick={undo}>Undo</button>
-      <button type="button" disabled={!future.length} onClick={redo}>Redo</button>
-      <button type="button" onClick={() => setShowData(!showData)}>{showData ? "Hide data panel" : "Show data panel"}</button>
-      <button type="button" onClick={() => setShowProperties(!showProperties)}>{showProperties ? "Hide properties" : "Show properties"}</button>
-      <button type="button" onClick={() => {
-        const toggle = document.fullscreenElement ? document.exitFullscreen() : editor.current?.requestFullscreen();
-        void toggle?.catch(() => setError("Fullscreen is unavailable."));
-      }}>Toggle fullscreen</button>
+        <button type="button" disabled={busy} onClick={() => { reset(newAnalysis(datasets[0])); setInfo(""); }}>New analysis</button>
+        {capabilities.example && <button type="button" disabled={busy} onClick={() => {
+          setBusy(true);
+          setError("");
+          void getExample(token).then((example) => { reset(example); setInfo("Loaded example analysis"); })
+            .catch((failure: Error) => setError(failure.message)).finally(() => setBusy(false));
+        }}>Load example workspace</button>}
+        <button type="button" disabled={busy || !capabilities.documents || !canEdit || !draft.title.trim()} onClick={() => void persist()}>Save analysis</button>
+        <button type="button" disabled={busy || !capabilities.documents || !canEdit || !canExport || !draft.title.trim()} onClick={() => void persist(true)}>Duplicate analysis</button>
+        <button type="button" disabled={!canExport} onClick={() => void exportAnalysis()}>Export JSON</button>
+        {current?.access.role === "owner" && <button type="button" aria-expanded={sharing}
+          onClick={() => setSharing(!sharing)}>Share analysis</button>}
+        {canEdit && current && revisions.length > 1 && <>
+          <label>Version history<select value={previewRevision} onChange={(event) => setPreviewRevision(event.target.value)}>
+            <option value="">Choose a previous revision</option>
+            {revisions.filter((revision) => revision !== current.revision).map((revision) =>
+              <option key={revision} value={revision}>Revision {revision}</option>)}
+          </select></label>
+          <button type="button" disabled={busy || !previewRevision} onClick={() => void restoreRevision()}>Restore as draft</button>
+        </>}
+        <label>Import analysis JSON<input type="file" accept=".json" disabled={busy || !capabilities.documents} onChange={importDocument} /></label>
+      </div>
+      {capabilities.uploads && <div className="workspace-tool-group" role="group" aria-label="Data tools">
+        <label>Upload dataset<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !canEdit}
+          onChange={(event) => void importData(event)} /></label>
+        <label>Replace active data source<input type="file" accept=".csv,.tsv,.parquet" disabled={busy || !active || !canEdit}
+          onChange={(event) => void importData(event, true)} /></label>
+        {dataset?.type_editable && <label>Refresh active file source<input type="file" accept=".csv,.tsv,.parquet"
+          disabled={busy || !canEdit} onChange={(event) => void importData(event, false, true)} /></label>}
+      </div>}
+      <div className="workspace-tool-group" role="group" aria-label="Selection and view tools">
+        <label>Marking scheme
+          <select aria-label="Marking scheme" value={markScheme} onChange={(event) => { resetMarkRequests(); setMarkScheme(event.target.value); }}>
+            {markSchemes.map((scheme) => <option key={scheme}>{scheme}</option>)}
+          </select>
+        </label>
+        <label>New marking name<input value={markName} maxLength={60} onChange={(event) => setMarkName(event.target.value)} /></label>
+        <button type="button" disabled={!markName.trim() || markSchemes.includes(markName.trim()) || markSchemes.length >= 10}
+          onClick={() => {
+            resetMarkRequests();
+            setMarkSchemes([...markSchemes, markName.trim()]);
+            setMarkScheme(markName.trim());
+            setMarkName("");
+          }}>Add marking scheme</button>
+        <button type="button" disabled={!canEdit || !datasets.length || page.visualizations.length >= 20} onClick={() => {
+          const next = createChart(dataset ?? datasets[0]);
+          editCharts((items) => [...items, next]);
+          setChartId(next.id);
+        }}>Add visualization</button>
+        <button type="button" disabled={!past.length} onClick={undo}>Undo</button>
+        <button type="button" disabled={!future.length} onClick={redo}>Redo</button>
+        <button type="button" onClick={() => setShowData(!showData)}>{showData ? "Hide data panel" : "Show data panel"}</button>
+        <button type="button" onClick={() => setShowProperties(!showProperties)}>{showProperties ? "Hide properties" : "Show properties"}</button>
+        <button type="button" onClick={() => {
+          const toggle = document.fullscreenElement ? document.exitFullscreen() : editor.current?.requestFullscreen();
+          void toggle?.catch(() => setError("Fullscreen is unavailable."));
+        }}>Toggle fullscreen</button>
+      </div>
     </div>
     {sharing && current?.access.role === "owner" && <SharingPanel key={current.id} token={token} id={current.id} />}
     {(info || titleDirty) && <p>{info}{titleDirty && " · Unsaved changes"}</p>}
     {error && <p role="alert">{error}</p>}
-    <nav aria-label="Analysis pages" className="workspace-tabs">
-      {draft.pages.map((item) => <button type="button" key={item.id} aria-current={item.id === page.id ? "page" : undefined}
-        onClick={() => { setPageId(item.id); setChartId(""); }}>{item.title || "Untitled page"}</button>)}
-      <button type="button" disabled={!canEdit || draft.pages.length >= 20} onClick={() => {
-        const next = { id: crypto.randomUUID(), title: `Page ${draft.pages.length + 1}`, visualizations: [] };
-        edit((analysis) => ({ ...analysis, pages: [...analysis.pages, next] }));
-        setPageId(next.id);
-      }}>Add page</button>
-      <button type="button" disabled={!canEdit || draft.pages.length < 2} onClick={() =>
-        edit((analysis) => ({ ...analysis, pages: analysis.pages.filter((item) => item.id !== page.id) }))}>Delete page</button>
-      <label>Page name<input value={page.title} maxLength={120} readOnly={!canEdit} onChange={(event) =>
-        edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
-          item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
-      <button type="button" disabled={!canEdit || !datasets.length || page.visualizations.length >= 20} onClick={() => {
-        const next = createChart(dataset ?? datasets[0]);
-        editCharts((items) => [...items, next]);
-        setChartId(next.id);
-      }}>Add visualization</button>
-    </nav>
     <div className="analysis-layout" data-sidebars={`${Boolean(showData && canEdit && dataset)}-${Boolean(showProperties && canEdit && dataset)}`}
       style={{ "--properties-width": `${propertiesWidth}px` } as CSSProperties}>
       {showData && canEdit && active && dataset && <aside aria-label="Data and filters" className="data-pane">
@@ -771,9 +767,43 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
         <RelationshipEditor key={`relation:${active.id}:${epoch}`} chart={active} charts={allCharts} datasets={datasets} change={editChart} />
       </div>}
     </div>
-    <footer className="workspace-status">
-      <span>{draft.pages.length} pages · {page.visualizations.length} visualizations · {markScheme}</span>
-      <span>{current ? `Revision ${current.revision} · ${current.access.role}` : "New document"}</span>
-    </footer>
+    <div className="workspace-bottom">
+      <nav aria-label="Analysis pages" className="workspace-tabs">
+        {draft.pages.map((item) => <button type="button" key={item.id} aria-current={item.id === page.id ? "page" : undefined}
+          onClick={() => { setPageId(item.id); setChartId(""); }}>{item.title || "Untitled page"}</button>)}
+        <button type="button" disabled={!canEdit || draft.pages.length >= 20} onClick={() => {
+          const next = { id: crypto.randomUUID(), title: `Page ${draft.pages.length + 1}`, visualizations: [] };
+          edit((analysis) => ({ ...analysis, pages: [...analysis.pages, next] }));
+          setPageId(next.id);
+        }}>Add page</button>
+        <button type="button" disabled={busy || !canEdit || draft.pages.length < 2} onClick={() => {
+          setPageToDelete(page.id);
+          deletePageDialog.current?.showModal();
+        }}>Delete page</button>
+        <label>Page name<input value={page.title} maxLength={120} readOnly={!canEdit} onChange={(event) =>
+          edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
+            item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
+      </nav>
+      <footer className="workspace-status">
+        <span>{draft.pages.length} pages · {page.visualizations.length} visualizations · {markScheme}</span>
+        <span>{current ? `Revision ${current.revision} · ${current.access.role}` : "New document"}</span>
+      </footer>
+    </div>
+    <dialog ref={deletePageDialog} className="workspace-dialog" aria-labelledby={deletePageTitle}
+      onClose={() => setPageToDelete(undefined)}>
+      <h2 id={deletePageTitle}>Delete page?</h2>
+      <p>Remove <strong>{draft.pages.find((item) => item.id === pageToDelete)?.title || "Untitled page"}</strong> from this draft?
+        You can undo this change before saving.</p>
+      <div className="workspace-dialog-actions">
+        <button type="button" onClick={() => deletePageDialog.current?.close()}>Cancel</button>
+        <button type="button" disabled={busy || !canEdit || draft.pages.length < 2 ||
+          !draft.pages.some((item) => item.id === pageToDelete)} onClick={() => {
+          deletePageDialog.current?.close();
+          edit((analysis) => ({ ...analysis, pages: analysis.pages.filter((item) => item.id !== pageToDelete) }));
+          setPageId("");
+          setChartId("");
+        }}>Delete page</button>
+      </div>
+    </dialog>
   </div>;
 }

@@ -18,3 +18,7 @@ macOS arm64, Python 3.12, Node.js 24, Chromium, PostgreSQL 17.12의 임시 DB와
 [엔진 재측정 원시 결과](../benchmarking/workspace-duckdb-results.jsonl) · [HTTP 재측정 원시 결과](../benchmarking/workspace-http-results.jsonl)
 
 첫 3개 OS CI에서는 화면 높이에 따른 드래그 대상 위치 때문에 재배치 검사가 실패했다. 드래그 데이터에 시각화 ID를 명시하고, 두 카드의 렌더링이 끝난 뒤 드롭 위치를 지정했다. 수정 후 로컬에서는 드래그 시나리오 3회 반복과 전체 브라우저 테스트 23개가 통과했다.
+
+## 화면 배치와 인터랙션
+
+2026-12-14 macOS Chromium에서 전체 Playwright 33개와 프론트엔드 빌드가 통과했다. 네 예제 페이지의 실제 결과와 캔버스 아래 탭 배치, 공유 인라인 패널, 삭제 모달의 초기 포커스·Esc 취소·삭제 확인·Undo 복원을 검증했다. [최신 합성 예제 화면](workspace-example.png) · [UI·UX 명세](../ux/workspace.md)

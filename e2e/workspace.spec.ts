@@ -106,7 +106,7 @@ test("changes color encoding and applies category multiselect and a shared filte
 
 test("opens the four API-backed synthetic example pages", async ({ page }, testInfo) => {
   await connect(page);
-  await page.getByRole("button", { name: "Load example workspace" }).click();
+  await page.getByRole("group", { name: "Analysis tools" }).getByRole("button", { name: "Load example workspace" }).click();
   const pages = page.getByRole("navigation", { name: "Analysis pages" });
   for (const name of ["Overview", "Trend Analysis", "Detail Analysis", "Data Exploration"]) {
     await pages.getByRole("button", { name, exact: true }).click();
@@ -114,6 +114,10 @@ test("opens the four API-backed synthetic example pages", async ({ page }, testI
   }
   await pages.getByRole("button", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("img", { name: "Group summary chart" }).first()).toBeVisible();
+  await expect(pages.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  const canvas = await page.locator(".visualization-grid").boundingBox();
+  const tabBar = await pages.boundingBox();
+  expect(canvas && tabBar && tabBar.y >= canvas.y + canvas.height).toBeTruthy();
   await page.screenshot({ path: testInfo.outputPath("example-workspace.png"), fullPage: true });
 });
 
@@ -255,10 +259,24 @@ test("reorders visualizations by drag and restores a deleted page with Undo", as
   await expect(cards.first().getByRole("button", { name: "Edit Second chart" })).toBeVisible();
   await page.getByRole("button", { name: "Add page" }).click();
   await page.getByLabel("Page name").fill("Temporary page");
-  await page.getByRole("button", { name: "Delete page" }).click();
-  await expect(page.getByRole("button", { name: "Temporary page" })).toHaveCount(0);
+  const tabs = page.getByRole("navigation", { name: "Analysis pages" });
+  const deletePage = tabs.getByRole("button", { name: "Delete page" });
+  const dialog = page.getByRole("dialog", { name: "Delete page?" });
+  await deletePage.click();
+  await expect(dialog).toContainText("Temporary page");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(deletePage).toBeFocused();
+  await expect(tabs.getByRole("button", { name: "Temporary page" })).toHaveAttribute("aria-current", "page");
+  await deletePage.click();
+  await dialog.getByRole("button", { name: "Delete page" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(tabs.getByRole("button", { name: "Temporary page" })).toHaveCount(0);
+  await expect(tabs.getByRole("button", { name: "Page 1" })).toHaveAttribute("aria-current", "page");
+  await expect(deletePage).toBeDisabled();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Temporary page" })).toBeVisible();
+  await expect(tabs.getByRole("button", { name: "Temporary page" })).toBeVisible();
 });
 
 test("replaces a visual source and applies an immutable column conversion", async ({ page }) => {

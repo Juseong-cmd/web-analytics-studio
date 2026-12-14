@@ -64,7 +64,7 @@ WAS_UPLOAD_ROOT=runtime-data/uploads WAS_DEMO_TOKEN=local-demo python -m uvicorn
 
 Windows PowerShell에서는 `$env:WAS_UPLOAD_ROOT = "runtime-data/uploads"`와 `$env:WAS_DEMO_TOKEN = "local-demo"`를 먼저 설정한다. PostgreSQL 테스트는 별도의 테스트 데이터베이스 연결을 `WAS_TEST_POSTGRES_DSN`으로 설정한 뒤 `python -m pytest -c backend/pyproject.toml backend/tests benchmarks -q`로 실행한다.
 
-[워크스페이스·문서 명세](docs/specifications/workspace-persistence.md) · [검증 결과](docs/testing/workspace-results.md) · [남은 단계와 승인 항목](docs/roadmap/remaining-work.md)
+[화면 배치와 인터랙션 명세](docs/ux/workspace.md) · [워크스페이스·문서 명세](docs/specifications/workspace-persistence.md) · [검증 결과](docs/testing/workspace-results.md) · [남은 단계와 승인 항목](docs/roadmap/remaining-work.md)
 
 [계산식·고급 차트·문서 공유 명세](docs/specifications/advanced-analysis-collaboration.md) · [고급 분석 검증](docs/testing/advanced-analysis-results.md)
 

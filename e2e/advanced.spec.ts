@@ -84,8 +84,11 @@ test("shares a link with a viewer, locks private data and clears the document af
   await page.getByLabel("Analysis title").fill(title);
   await page.getByRole("button", { name: "Save analysis" }).click();
   await page.getByRole("button", { name: "Share analysis" }).click();
-  await page.getByLabel("User subject").fill("visitor");
-  await page.getByRole("button", { name: "Save access" }).click();
+  const sharingPanel = page.getByRole("region", { name: "Document sharing" });
+  await expect(sharingPanel).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await sharingPanel.getByLabel("User subject").fill("visitor");
+  await sharingPanel.getByRole("button", { name: "Save access" }).click();
   await expect(page.getByText("Access saved.")).toBeVisible();
   const link = await page.getByLabel("Analysis link").inputValue();
   const visitor = await browser.newContext();
