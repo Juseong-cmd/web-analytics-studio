@@ -121,6 +121,25 @@ test("opens the four API-backed synthetic example pages", async ({ page }, testI
   await page.screenshot({ path: testInfo.outputPath("example-workspace.png"), fullPage: true });
 });
 
+test("fills a Full HD workspace while keeping page navigation visible during scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await connect(page);
+  await page.getByRole("button", { name: "Load example workspace" }).click();
+  const tabs = page.getByRole("navigation", { name: "Analysis pages" });
+  await expect(tabs.getByRole("button", { name: "Overview", exact: true })).toBeInViewport();
+  const shell = await page.locator(".analysis-workspace").boundingBox();
+  expect(shell?.width).toBeGreaterThan(1800);
+  const body = page.locator(".analysis-layout");
+  await expect.poll(() => body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(tabs).toBeInViewport();
+  await tabs.getByRole("button", { name: "Trend Analysis", exact: true }).click();
+  await expect(tabs.getByRole("button", { name: "Trend Analysis", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: "Edit Monthly usage" })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1920);
+});
+
 test("uses keyboard-accessible layout controls and restores resized cards", async ({ page }) => {
   await connect(page);
   const title = `Resized workspace ${Date.now()}`;

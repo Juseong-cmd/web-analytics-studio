@@ -149,6 +149,30 @@ a { color: #195b61; }
   background: var(--workspace-panel);
   border-color: var(--workspace-border);
 }
+@media (min-width: 1600px) and (min-height: 900px) {
+  .analysis-workspace {
+    display: flex;
+    flex-direction: column;
+    width: calc(100% - 2rem);
+    height: calc(100dvh - 2rem);
+    margin: 1rem auto;
+  }
+
+  .workspace-editor {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .analysis-layout {
+    flex: 1 1 auto;
+    align-content: start;
+    min-height: 0;
+    overflow: auto;
+  }
+  .workspace-bottom { flex-shrink: 0; }
+}
 @media (max-width: 950px) {
   .analysis-layout[data-sidebars="true-true"] { grid-template-columns: minmax(0, 1fr) var(--properties-width); }
   .analysis-layout[data-sidebars="true-true"] .data-pane { grid-column: 1 / -1; }

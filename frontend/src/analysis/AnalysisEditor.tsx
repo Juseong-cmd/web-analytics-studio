@@ -77,6 +77,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
   const requests = useRef(new Map<string, AbortController>());
   const [runs, setRuns] = useState<Record<string, number>>({});
   const editor = useRef<HTMLDivElement>(null);
+  const analysisBody = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | undefined>(undefined);
 
   const page = draft.pages.find((item) => item.id === pageId) ?? draft.pages[0];
@@ -98,6 +99,10 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     Visualization locked · Dataset access required
   </article>;
   const titleDirty = current ? JSON.stringify(draft) !== JSON.stringify(current.analysis) : !!past.length;
+
+  useEffect(() => {
+    if (analysisBody.current) analysisBody.current.scrollTop = 0;
+  }, [page.id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -579,7 +584,7 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     {sharing && current?.access.role === "owner" && <SharingPanel key={current.id} token={token} id={current.id} />}
     {(info || titleDirty) && <p>{info}{titleDirty && " · Unsaved changes"}</p>}
     {error && <p role="alert">{error}</p>}
-    <div className="analysis-layout" data-sidebars={`${Boolean(showData && canEdit && dataset)}-${Boolean(showProperties && canEdit && dataset)}`}
+    <div ref={analysisBody} className="analysis-layout" data-sidebars={`${Boolean(showData && canEdit && dataset)}-${Boolean(showProperties && canEdit && dataset)}`}
       style={{ "--properties-width": `${propertiesWidth}px` } as CSSProperties}>
       {showData && canEdit && active && dataset && <aside aria-label="Data and filters" className="data-pane">
         <label className="dataset-picker">Data source
