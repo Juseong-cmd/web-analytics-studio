@@ -774,20 +774,24 @@ export function AnalysisEditor({ datasets, token, capabilities, onUpload }: {
     </div>
     <div className="workspace-bottom">
       <nav aria-label="Analysis pages" className="workspace-tabs">
-        {draft.pages.map((item) => <button type="button" key={item.id} aria-current={item.id === page.id ? "page" : undefined}
-          onClick={() => { setPageId(item.id); setChartId(""); }}>{item.title || "Untitled page"}</button>)}
-        <button type="button" disabled={!canEdit || draft.pages.length >= 20} onClick={() => {
-          const next = { id: crypto.randomUUID(), title: `Page ${draft.pages.length + 1}`, visualizations: [] };
-          edit((analysis) => ({ ...analysis, pages: [...analysis.pages, next] }));
-          setPageId(next.id);
-        }}>Add page</button>
-        <button type="button" disabled={busy || !canEdit || draft.pages.length < 2} onClick={() => {
-          setPageToDelete(page.id);
-          deletePageDialog.current?.showModal();
-        }}>Delete page</button>
-        <label>Page name<input value={page.title} maxLength={120} readOnly={!canEdit} onChange={(event) =>
-          edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
-            item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
+        <div className="workspace-page-tabs" role="group" aria-label="Page tabs">
+          {draft.pages.map((item) => <button type="button" key={item.id} aria-current={item.id === page.id ? "page" : undefined}
+            onClick={() => { setPageId(item.id); setChartId(""); }}>{item.title || "Untitled page"}</button>)}
+        </div>
+        {canEdit && <div className="workspace-page-actions" role="group" aria-label="Manage pages">
+          <button type="button" disabled={draft.pages.length >= 20} onClick={() => {
+            const next = { id: crypto.randomUUID(), title: `Page ${draft.pages.length + 1}`, visualizations: [] };
+            edit((analysis) => ({ ...analysis, pages: [...analysis.pages, next] }));
+            setPageId(next.id);
+          }}>Add page</button>
+          <label>Page name<input value={page.title} maxLength={120} onChange={(event) =>
+            edit((analysis) => ({ ...analysis, pages: analysis.pages.map((item) =>
+              item.id === page.id ? { ...item, title: event.target.value } : item) }))} /></label>
+          <button type="button" disabled={busy || draft.pages.length < 2} onClick={() => {
+            setPageToDelete(page.id);
+            deletePageDialog.current?.showModal();
+          }}>Delete page</button>
+        </div>}
       </nav>
       <footer className="workspace-status">
         <span>{draft.pages.length} pages · {page.visualizations.length} visualizations · {markScheme}</span>

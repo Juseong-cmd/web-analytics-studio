@@ -86,7 +86,7 @@ a { color: #195b61; }
   .analysis-workspace { padding: .8rem; }
 }
 
-.workspace-tool-group, .workspace-tabs, .chart-toolbar, .mark-controls {
+.workspace-tool-group, .workspace-tabs, .workspace-page-tabs, .workspace-page-actions, .chart-toolbar, .mark-controls {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
@@ -95,8 +95,37 @@ a { color: #195b61; }
 .workspace-toolbar { display: grid; gap: .5rem; margin-bottom: .8rem; }
 .workspace-tool-group { padding: .5rem 0; border-bottom: 1px solid #c7d2df; }
 .workspace-bottom { margin-top: .8rem; }
-.workspace-tabs { padding: .7rem 0; border-top: 1px solid #c7d2df; }
-.workspace-tabs [aria-current="page"] { background: #243c50; }
+.workspace-tabs { justify-content: space-between; padding: .45rem 0 .55rem; border-top: 1px solid #c7d2df; }
+.workspace-page-tabs {
+  flex: 1 1 25rem;
+  min-width: 0;
+  align-items: center;
+  gap: .15rem;
+}
+.workspace-page-tabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: .25rem .25rem 0 0;
+  color: #334d62;
+  background: transparent;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.workspace-page-tabs button:hover { background: #edf4f7; }
+.workspace-page-tabs [aria-current="page"] {
+  color: #124d50;
+  border-bottom-color: #1b6266;
+  background: #e5f2f2;
+  font-weight: 650;
+}
+.workspace-page-actions {
+  padding-inline-start: .7rem;
+  border-inline-start: 1px solid #c7d2df;
+  max-width: 100%;
+}
+.workspace-page-actions button { color: #28445a; background: #fff; }
+.workspace-page-actions button:last-child { color: #8b2a25; }
+.workspace-page-actions input { width: min(11rem, 100%); }
 .workspace-dialog {
   width: min(24rem, calc(100% - 4rem));
   padding: 1.2rem;

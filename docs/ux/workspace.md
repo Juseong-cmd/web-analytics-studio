@@ -26,7 +26,7 @@ flowchart TB
 | 왼쪽 | `Data and filters` | 활성 시각화의 데이터 원본, 갱신 정보, 함수 레지스트리, Data Canvas, 타입 변환, 필터, 문서 프로퍼티 |
 | 중앙 | 시각화 캔버스 | 현재 페이지의 차트·표·텍스트, 시각화 헤더, 축 빠른 편집, 마킹 및 결과 조회 |
 | 오른쪽 | `Query properties` | 활성 시각화의 타입, 컬럼 검색, 집계·축·색·크기·모양, 계산·표현식, 시각화 표시 옵션, 데이터 관계 |
-| 캔버스 아래 | `Analysis pages` | 페이지 선택, 추가, 이름 변경, 삭제 |
+| 캔버스 아래 | `Analysis pages` | 왼쪽 `Page tabs`에서 페이지를 전환하며 활성 탭은 밑줄과 배경으로 표시한다. 오른쪽 `Manage pages`에 추가, 이름 변경, 삭제를 배치한다. |
 | 화면 하단 | 상태 표시줄 | 문서 페이지 수, 현재 페이지 시각화 수, 마킹 스킴, 문서 리비전과 역할 |
 
 데스크톱에서는 편집 패널을 좌우에 배치한다. 950px 이하에서 두 패널을 열면 Data 영역이 캔버스 위로 이동하고, 640px 이하에서는 한 열로 배치한다. 우측 패널 폭은 170–300px 범위에서 조절하고 같은 브라우저에서 복원한다. 필드와 버튼은 키보드로 접근할 수 있다.
@@ -60,7 +60,7 @@ flowchart TB
 | `Visualization actions`, 시각화 헤더 우클릭 | 헤더 안의 접이식 액션을 펼친다. | 순서 이동, 폭·높이 조절, 복제, 삭제는 초안을 바로 변경한다. 헤더의 `Edit` 버튼을 드래그해 순서를 바꿀 수도 있다. |
 | `Chart X axis`, `Chart Y axis`, `Query properties` | 제자리에서 편집하며 유효한 설정으로 분석을 갱신한다. | 값은 활성 시각화 설정에 반영된다. 차트 종류와 집계에 따라 노출되는 필드가 다르다. |
 | 필터, `Filtering scheme`, `Document properties`, `Data relationship` | 좌우 패널에서 편집한다. | 필터·프로퍼티·관계 설정에 따라 해당 시각화 및 연동된 결과를 갱신한다. |
-| `Data canvas`, `Data freshness`, `Column data type`, `Data functions` | 왼쪽 패널에서 해당 섹션을 펼친다. | 기능 및 데이터 원본에 따라 계보·갱신 이력을 조회하거나 새 스냅샷을 만든다. 함수 실행 후 `Visualize function result`로 결과 차트를 추가한다. |
+| `Data canvas`, `Data freshness`, `Column data type`, `Data functions` | 왼쪽 패널에서 해당 섹션을 펼친다. | Data Canvas는 현재 원본과 입력 계보를 목록으로 표시한다. 로컬 파일은 조인·Union·컬럼 선택·행 필터로 새 스냅샷을 만들 수 있다. 함수 실행 후 `Visualize function result`로 결과 차트를 추가한다. 독립 Data Canvas 제안은 [ADR-0018](../adr/0018.md)에 기록한다. |
 | 차트·표의 마킹, `Brush selection`, `Limit to marking`, `Clear marking`, `Preview source rows` | 차트와 표가 제자리에서 바뀐다. 원천 행은 시각화 안에 표시한다. | 선택은 스킴과 데이터셋별 세션 상태다. 지원되는 차트에서 Ctrl/Cmd로 선택을 추가하고 범위 제한으로 조회를 좁힌다. |
 | `Hide data panel`, `Hide properties`, `Toggle fullscreen`, `Undo`, `Redo` | 패널 레이아웃, 브라우저 전체 화면 또는 초안 상태를 변경한다. | Ctrl/Cmd+Z와 Ctrl/Cmd+Shift+Z는 입력 필드 밖에서 Undo/Redo를 실행한다. |
 

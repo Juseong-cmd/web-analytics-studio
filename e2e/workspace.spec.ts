@@ -279,7 +279,11 @@ test("reorders visualizations by drag and restores a deleted page with Undo", as
   await page.getByRole("button", { name: "Add page" }).click();
   await page.getByLabel("Page name").fill("Temporary page");
   const tabs = page.getByRole("navigation", { name: "Analysis pages" });
-  const deletePage = tabs.getByRole("button", { name: "Delete page" });
+  const pageTabs = tabs.getByRole("group", { name: "Page tabs" });
+  const pageActions = tabs.getByRole("group", { name: "Manage pages" });
+  const deletePage = pageActions.getByRole("button", { name: "Delete page" });
+  await expect(pageActions.getByRole("button", { name: "Add page" })).toBeVisible();
+  await expect(pageTabs.getByRole("button", { name: "Delete page" })).toHaveCount(0);
   const dialog = page.getByRole("dialog", { name: "Delete page?" });
   await deletePage.click();
   await expect(dialog).toContainText("Temporary page");
@@ -287,15 +291,15 @@ test("reorders visualizations by drag and restores a deleted page with Undo", as
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(deletePage).toBeFocused();
-  await expect(tabs.getByRole("button", { name: "Temporary page" })).toHaveAttribute("aria-current", "page");
+  await expect(pageTabs.getByRole("button", { name: "Temporary page" })).toHaveAttribute("aria-current", "page");
   await deletePage.click();
   await dialog.getByRole("button", { name: "Delete page" }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(tabs.getByRole("button", { name: "Temporary page" })).toHaveCount(0);
-  await expect(tabs.getByRole("button", { name: "Page 1" })).toHaveAttribute("aria-current", "page");
+  await expect(pageTabs.getByRole("button", { name: "Temporary page" })).toHaveCount(0);
+  await expect(pageTabs.getByRole("button", { name: "Page 1" })).toHaveAttribute("aria-current", "page");
   await expect(deletePage).toBeDisabled();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(tabs.getByRole("button", { name: "Temporary page" })).toBeVisible();
+  await expect(pageTabs.getByRole("button", { name: "Temporary page" })).toBeVisible();
 });
 
 test("replaces a visual source and applies an immutable column conversion", async ({ page }) => {

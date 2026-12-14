@@ -96,7 +96,7 @@ Approved는 마스터 명세의 요구사항 확정을 뜻한다. Proposed는 �
 | REQ-SEC-010 | Implemented | [명세](../specifications/p1-release.md) | 0004 / 0012 | [구현](../../backend/app/query/engines.py) | [검증](../testing/p1-release-results.md) |
 | REQ-SEC-011 | Implemented | [명세](../specifications/data-functions.md) | 0017 | [구현](../../backend/app/function_registry.py) | [검증](../../backend/tests/test_data_functions.py) |
 | REQ-SEC-012 | Implemented | [명세](../specifications/federated-query.md) | 0013 | [자격 증명 검증기](../../backend/app/identity.py) | [검증](../testing/query-foundation.md) |
-| REQ-UX-001 | In Progress | [명세](../ux/workspace.md) | 0015 | [툴바 구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [배치 검증](../testing/workspace-results.md#화면-배치와-인터랙션) |
+| REQ-UX-001 | In Progress | [명세](../ux/workspace.md) | 0015 / [0018 제안](../adr/0018.md) | [툴바 구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [배치 검증](../testing/workspace-results.md#화면-배치와-인터랙션) |
 | REQ-UX-002 | Implemented | [명세](../ux/workspace.md) | 0015 | [레이아웃 구현](../../frontend/src/analysis/AnalysisEditor.tsx) | [배치 검증](../testing/workspace-results.md#화면-배치와-인터랙션) |
 | REQ-UX-003 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
 | REQ-UX-004 | Approved | [명세](../ux/workspace.md) | 0015 | — | — |
