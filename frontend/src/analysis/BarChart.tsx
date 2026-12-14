@@ -22,6 +22,7 @@ function pointIndexes(rows: ResultRow[], groups: Cell[], split: Cell | undefined
 }
 
 export type MarkMode = "replace" | "toggle" | "add";
+export const chartColors = ["#3564bf", "#28827a", "#8355a6", "#a26a25", "#45764d", "#ae4663"];
 
 export function BarChart({ rows, kind, display, markable, marked, onMark }: {
   rows: ResultRow[]; kind: ChartKind; display: ChartDisplay; markable: boolean;
@@ -48,13 +49,13 @@ export function BarChart({ rows, kind, display, markable, marked, onMark }: {
     const shapes = [...new Set(rows.map((row) => row.shape))];
     const seriesKeys = [...new Map(rows.map((row) => [JSON.stringify([row.split, row.shape]), [row.split, row.shape] as const])).values()];
     const symbols = ["circle", "rect", "triangle", "diamond", "pin", "arrow"];
-    const colors = ["#1b6266", "#4667ae", "#9563ae", "#bb8150", "#3d8462", "#c34e28"];
     const maxSize = Math.max(0, ...rows.map((row) => Math.abs(numeric(row.size ?? null) ?? 0)));
     const format = (value: Cell) => value === null && display.null_display === "blank" ? "" : displayCell(value);
     const lookup = pie ? [rows] : seriesKeys.map(([split, shape]) => pointIndexes(rows, groups, split, shape));
     const selectableBrush = markable && (kind === "scatter" || kind === "bar");
     chart.setOption({
       animation: false,
+      color: chartColors,
       ...(pie ? {} : {
         grid: { top: hasSplit && display.legend ? 48 : 24, left: 64, right: 22, bottom: 48 },
         xAxis: numericX ? { type: "value" } : { type: "category", data: groups.map(format) },
@@ -74,7 +75,7 @@ export function BarChart({ rows, kind, display, markable, marked, onMark }: {
         ...(kind === "stacked" ? { stack: "values" } : {}),
         label: { show: display.labels },
         ...(kind === "donut" ? { radius: ["38%", "68%"] } : {}),
-        ...(!pie ? { itemStyle: { color: colors[splits.indexOf(seriesKeys[seriesIndex]?.[0]) % colors.length] } } : {}),
+        ...(!pie ? { itemStyle: { color: chartColors[splits.indexOf(seriesKeys[seriesIndex]?.[0]) % chartColors.length] } } : {}),
         barMaxWidth: 52,
         data: entries.map((row, index) => {
           if (!row) return null;

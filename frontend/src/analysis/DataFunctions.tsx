@@ -85,7 +85,7 @@ export function DataFunctions({ token, dataset, filters, onRegister, onAdd, canA
             disabled={busy} value={parameters[item.id] ?? item.default} onChange={(event) =>
               setParameters({ ...parameters, [item.id]: event.target.value })} />
         </label>)}
-        <button disabled={busy || !dataset.marking_available || !physicalFilters ||
+        <button data-tone="primary" disabled={busy || !dataset.marking_available || !physicalFilters ||
           current.inputs.some((input) => !bindings[input.id])}>Run data function</button>
       </>}
     </form>

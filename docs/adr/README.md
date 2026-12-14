@@ -19,5 +19,6 @@
 - [ADR-0015 Workspace Layout 및 UI Architecture](./0015.md)
 - [ADR-0016 문서 운영 권한 및 감사 조회](./0016.md)
 - [ADR-0017 데이터 함수 실행 경계](./0017.md)
+- [ADR-0018 워크스페이스 상단 메뉴와 편집 도구 배치](./0018.md)
 
 [Phase 2 진입 승인 안건](approval-phase-2.md)

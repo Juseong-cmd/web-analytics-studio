@@ -3,7 +3,7 @@ import { init, use, type EChartsCoreOption } from "echarts/core";
 import { BarChart as Bars, BoxplotChart, HeatmapChart, LineChart, TreemapChart } from "echarts/charts";
 import { BrushComponent, GridComponent, ToolboxComponent, LegendComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
-import { BarChart } from "./BarChart";
+import { BarChart, chartColors } from "./BarChart";
 import { binLabel, numberValue, defaultDisplay, displayCell, type ChartDisplay, type ResultRow, type Visualization } from "./api";
 
 use([Bars, BrushComponent, ToolboxComponent, BoxplotChart, HeatmapChart, LineChart, TreemapChart, GridComponent, LegendComponent,
@@ -75,7 +75,7 @@ function AdvancedCanvas({ chart, rows, marked, onMark, markable }: ChartProps) {
       const max = values.length ? Math.max(...values) : 1;
       option = { grid, xAxis, yAxis: { type: "category", data: splits.map(format) },
         visualMap: { min, max: min === max ? max + 1 : max, show: display.legend, orient: "horizontal", bottom: 0, left: "center",
-          inRange: { color: ["#e0edf2", "#1b6266"] } },
+          inRange: { color: ["#e8effc", chartColors[0]] } },
         series: [{ type: "heatmap", label: { ...label, formatter: ({ value }: { value: number[] }) => String(value[2]) },
           data: displayed.map((row) => ({ value: [groups.indexOf(row.group), splits.indexOf(row.split ?? null), numberValue(row.value)],
             itemStyle: style(rows.indexOf(row)) })) }] };
@@ -97,7 +97,7 @@ function AdvancedCanvas({ chart, rows, marked, onMark, markable }: ChartProps) {
         { type: "line", name: `Sum of ${chart.query.comparison_measure}`, label, data: data("comparison") },
       ] };
     }
-    instance.setOption({ animation: false, tooltip, ...option,
+    instance.setOption({ animation: false, color: chartColors, tooltip, ...option,
       ...(canBrush ? { brush: { toolbox: ["lineX", "clear"], xAxisIndex: 0 }, toolbox: { feature: { brush: { type: ["lineX", "clear"] } } } } : {}),
     });
     if (canBrush) {

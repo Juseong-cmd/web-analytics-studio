@@ -45,7 +45,7 @@ export function Workspace({ demo }: { demo: boolean }) {
       }}>
         <label>Synthetic demo token<input name="token" type="password" autoComplete="off" required />
         </label>
-        <button>Connect</button>
+        <button data-tone="primary">Connect</button>
       </form>}
       {error && <p role="alert">{error}</p>}
       {!error && !datasets.length && (!demo || token) && <p role="status">
